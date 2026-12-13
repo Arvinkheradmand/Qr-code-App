@@ -2,9 +2,9 @@
 #include <string>
 #include <vector>
 #include <exception>
-#include "ZXing/MultiFormatWriter.h"
-#include "ZXing/BitMatrix.h"
-#include "ZXing/BarcodeFormat.h"
+#include "MultiFormatWriter.h"
+#include "BitMatrix.h"
+#include "BarcodeFormat.h"
 
 extern "C"
 JNIEXPORT jbyteArray JNICALL
