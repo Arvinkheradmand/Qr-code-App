@@ -37,9 +37,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,7 @@ private val Muted = Color(0xFF777493)
 private val Violet = Color(0xFF7158E8)
 private val Canvas = Color(0xFFF5F4FC)
 private val Mint = Color(0xFF31C7B0)
+private val VazirmatnFamily = FontFamily(Font(R.font.vazirmatn_regular))
 private val Presets = listOf(
     "Classic" to (0xFF17152B to 0xFFFFFFFF),
     "Violet" to (0xFF7158E8 to 0xFFFFFFFF),
@@ -120,7 +123,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
         primary = Violet, secondary = Mint, background = Canvas,
         surface = Color.White, onPrimary = Color.White, onBackground = Ink,
         onSurface = Ink
-    )) {
+    ), typography = Typography(defaultFontFamily = if (isFa) VazirmatnFamily else FontFamily.SansSerif)) {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
