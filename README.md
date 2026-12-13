@@ -4,6 +4,7 @@ A modern Android QR creator and scanner built with **Kotlin + Jetpack Compose** 
 
 ## Features
 - QR generation for text, links, email, phone, SMS, Wi-Fi, contacts and map coordinates.
+- Long text is split into numbered QR pages without breaking UTF-8 characters.
 - Live QR preview with six color presets.
 - Scan QR and common barcodes with Google Code Scanner.
 - Save generated QR images to the device gallery and share them.
