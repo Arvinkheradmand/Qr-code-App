@@ -101,6 +101,8 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
     var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
     var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var qrBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var pageIndex by rememberSaveable { mutableIntStateOf(0) }
     var payload by rememberSaveable { mutableStateOf("") }
     var scanResult by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf("") }
@@ -171,7 +173,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                         input, { input = it }, second, { second = it }, third, { third = it },
                         foreground, background,
                         onPreset = { fg, bg -> foreground = fg; background = bg },
-                        bitmap, busy, error,
+                        bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
                         onGenerate = {
                             val data = makePayload(kind, input, second, third)
                             if (data.isBlank()) {
@@ -180,8 +182,11 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val result = withContext(Dispatchers.Default) { makeBitmap(data, foreground, background) }
-                                        bitmap = result
+                                        val pagePayloads = if (kind == "Text") splitTextPayload(data) else listOf(data)
+                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background) } }
+                                        qrBitmaps = result
+                                        pageIndex = 0
+                                        bitmap = result.firstOrNull()
                                         payload = data
                                         history = (listOf(HistoryEntry(kind, data, System.currentTimeMillis())) + history).take(50)
                                         saveHistory(prefs, history)
@@ -285,7 +290,8 @@ private fun CreateScreen(
     input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
     third: String, onThird: (String) -> Unit,
     foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
-    bitmap: Bitmap?, busy: Boolean, error: String, onGenerate: () -> Unit,
+    bitmap: Bitmap?, pageIndex: Int, pageCount: Int, onPage: (Int) -> Unit,
+    busy: Boolean, error: String, onGenerate: () -> Unit,
     onSave: () -> Unit, onShare: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -358,6 +364,14 @@ private fun CreateScreen(
                 Spacer(Modifier.height(12.dp))
                 if (bitmap != null) {
                     Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(220.dp).background(Color.White))
+                    if (pageCount > 1) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconButton(onClick = { onPage((pageIndex - 1).coerceAtLeast(0)) }, enabled = pageIndex > 0) { Icon(Icons.Filled.ChevronLeft, if (fa) "قبلی" else "Previous") }
+                            Text(if (fa) "صفحه ${pageIndex + 1} از $pageCount" else "Page ${pageIndex + 1} of $pageCount", color = Muted)
+                            IconButton(onClick = { onPage((pageIndex + 1).coerceAtMost(pageCount - 1)) }, enabled = pageIndex < pageCount - 1) { Icon(Icons.Filled.ChevronRight, if (fa) "بعدی" else "Next") }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = onSave) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save") }
@@ -493,6 +507,30 @@ private fun makePayload(kind: String, a: String, b: String, c: String): String {
         "Location" -> if (first.toDoubleOrNull() == null || b.toDoubleOrNull() == null) "" else "geo:$first,$b"
         else -> first
     }
+}
+
+private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
+    if (text.toByteArray(Charsets.UTF_8).size <= 2800) return listOf(text)
+    val chunks = mutableListOf<String>()
+    val current = StringBuilder()
+    var currentBytes = 0
+    var offset = 0
+    while (offset < text.length) {
+        val codePoint = text.codePointAt(offset)
+        val part = String(Character.toChars(codePoint))
+        val partBytes = part.toByteArray(Charsets.UTF_8).size
+        if (currentBytes + partBytes > maxBytes && current.isNotEmpty()) {
+            chunks.add(current.toString())
+            current.setLength(0)
+            currentBytes = 0
+        }
+        current.append(part)
+        currentBytes += partBytes
+        offset += Character.charCount(codePoint)
+    }
+    if (current.isNotEmpty()) chunks.add(current.toString())
+    val total = chunks.size
+    return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\\n$chunk" }
 }
 
 private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap {
