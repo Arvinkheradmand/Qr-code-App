@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(qr_native LANGUAGES CXX)
 
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 include(FetchContent)
 set(ZXING_WRITERS OLD CACHE STRING "" FORCE)
 set(ZXING_READERS OFF CACHE BOOL "" FORCE)
