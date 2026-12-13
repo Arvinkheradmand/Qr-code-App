@@ -33,6 +33,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +115,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
     val isFa = persian
     fun label(en: String, fa: String) = if (isFa) fa else en
 
+    CompositionLocalProvider(LocalLayoutDirection provides if (isFa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Violet, secondary = Mint, background = Canvas,
         surface = Color.White, onPrimary = Color.White, onBackground = Ink,
@@ -169,8 +173,8 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                         onHistory = { page = "History" }
                     )
                     "Create" -> CreateScreen(
-                        isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = "" },
-                        input, { input = it }, second, { second = it }, third, { third = it },
+                        isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0 },
+                        input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         onPreset = { fg, bg -> foreground = fg; background = bg },
                         bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
@@ -198,7 +202,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                         },
                         onSave = {
                             bitmap?.let { image ->
-                                try { saveToGallery(context, image); Toast.makeText(context, label("Saved to gallery", "در گالری ذخیره شد"), Toast.LENGTH_SHORT).show() }
+                                try { saveToGallery(context, image); Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show() }
                                 catch (e: Exception) { Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show() }
                             }
                         },
@@ -216,8 +220,17 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                     )
                     "History" -> HistoryScreen(isFa, history,
                         onSelect = { entry ->
-                            kind = entry.kind; payload = entry.payload; page = "Create"
-                            input = entry.payload
+                            kind = "Text"; input = entry.payload; second = ""; third = ""; payload = entry.payload; page = "Create"
+                            busy = true; error = ""
+                            scope.launch {
+                                try {
+                                    val pages = splitTextPayload(entry.payload)
+                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background) } }
+                                    qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
+                                } catch (e: Exception) {
+                                    error = e.message ?: label("Could not restore this QR code.", "بازیابی کد ناموفق بود.")
+                                } finally { busy = false }
+                            }
                         },
                         onClear = { history = emptyList(); saveHistory(prefs, history) }
                     )
@@ -228,6 +241,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
