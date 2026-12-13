@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,25 +76,14 @@ object NativeQr {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { QRStudioApp(onScan = ::launchScanner) }
+        setContent { QRStudioApp() }
     }
 
-    private fun launchScanner(onResult: (String) -> Unit) {
-        try {
-            GmsBarcodeScanning.getClient(this).startScan()
-                .addOnSuccessListener { barcode -> barcode.rawValue?.let(onResult) }
-                .addOnFailureListener {
-                    Toast.makeText(this, "Scanner unavailable. Check Google Play services.", Toast.LENGTH_LONG).show()
-                }
-        } catch (_: Exception) {
-            Toast.makeText(this, "Could not start scanner on this device.", Toast.LENGTH_LONG).show()
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
+private fun QRStudioApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("qr_studio", 0) }
     var persian by rememberSaveable { mutableStateOf(prefs.getBoolean("persian", false)) }
@@ -123,7 +111,8 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
         primary = Violet, secondary = Mint, background = Canvas,
         surface = Color.White, onPrimary = Color.White, onBackground = Ink,
         onSurface = Ink
-    ), typography = Typography(defaultFontFamily = if (isFa) VazirmatnFamily else FontFamily.SansSerif)) {
+    ), typography = Typography()) {
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(fontFamily = if (isFa) VazirmatnFamily else FontFamily.SansSerif)) {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
@@ -140,7 +129,6 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                             selected = page == key,
                             onClick = {
                                 page = key
-                                if (key == "Scan") onScan { scanResult = it; page = "Scan" }
                             },
                             icon = { Icon(icon, contentDescription = title) },
                             label = { Text(title, maxLines = 1) }
@@ -172,7 +160,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                     "Home" -> HomeScreen(
                         isFa, bitmap, history.size,
                         onCreate = { page = "Create" },
-                        onScan = { page = "Scan"; onScan { scanResult = it; page = "Scan" } },
+                        onScan = { page = "Scan" },
                         onHistory = { page = "History" }
                     )
                     "Create" -> CreateScreen(
@@ -217,7 +205,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                         }
                     )
                     "Scan" -> ScanScreen(isFa, scanResult,
-                        onStart = { onScan { scanResult = it; page = "Scan" } },
+                        onResult = { scanResult = it },
                         onCopy = { copyText(context, scanResult); Toast.makeText(context, label("Copied", "کپی شد"), Toast.LENGTH_SHORT).show() },
                         onOpen = { openResult(context, scanResult) }
                     )
@@ -244,7 +232,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                 }
             }
         }
-    }
+        }
     }
 }
 
@@ -413,39 +401,6 @@ private fun InputField(label: String, value: String, onValue: (String) -> Unit, 
         minLines = if (multiline) 3 else 1, maxLines = if (multiline) 6 else 1,
         shape = RoundedCornerShape(16.dp)
     )
-}
-
-@Composable
-private fun ScanScreen(fa: Boolean, result: String, onStart: () -> Unit, onCopy: () -> Unit, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF29244F)), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.CenterFocusStrong, null, tint = Mint, modifier = Modifier.size(64.dp))
-                Spacer(Modifier.height(10.dp))
-                Text(if (fa) "اسکنر کد" else "QR & barcode scanner", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(if (fa) "دوربین را روی کد نگه دار." else "Point your camera at a code to scan it.", color = Color(0xFFD8D4F5))
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Mint)) {
-                    Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "شروع اسکن" else "Start scanning")
-                }
-            }
-        }
-        if (result.isNotBlank()) {
-            Spacer(Modifier.height(20.dp))
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text(if (fa) "نتیجه اسکن" else "Scan result", fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(result, color = Ink)
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, null); Text(if (fa) "کپی" else "Copy") }
-                        if (result.startsWith("http://") || result.startsWith("https://")) Button(onClick = onOpen) { Icon(Icons.Filled.OpenInBrowser, null); Text(if (fa) "باز کردن" else "Open") }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
