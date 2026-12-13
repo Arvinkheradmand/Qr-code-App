@@ -180,7 +180,7 @@ private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val result = withContext(Dispatchers.Default) { makeBitmap(data) }
+                                        val result = withContext(Dispatchers.Default) { makeBitmap(data, foreground, background) }
                                         bitmap = result
                                         payload = data
                                         history = (listOf(HistoryEntry(kind, data, System.currentTimeMillis())) + history).take(50)
@@ -495,12 +495,12 @@ private fun makePayload(kind: String, a: String, b: String, c: String): String {
     }
 }
 
-private fun makeBitmap(data: String): Bitmap {
+private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap {
     require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
     val size = 640
     val matrix = NativeQr.encode(data, size)
     require(matrix.size == size * size) { "QR engine returned an invalid image." }
-    val pixels = IntArray(matrix.size) { i -> if (matrix[i].toInt() != 0) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+    val pixels = IntArray(matrix.size) { i -> if (matrix[i].toInt() != 0) foreground.toInt() else background.toInt() }
     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, size, 0, 0, size, size) }
 }
 
