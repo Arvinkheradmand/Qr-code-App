@@ -530,7 +530,7 @@ private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
     }
     if (current.isNotEmpty()) chunks.add(current.toString())
     val total = chunks.size
-    return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\\n$chunk" }
+    return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
 
 private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap {
@@ -544,6 +544,14 @@ private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap
 
 private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
     val name = "QRStudio_${System.currentTimeMillis()}.png"
+    if (Build.VERSION.SDK_INT < 29) {
+        val directory = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
+        val file = java.io.File(directory, name)
+        file.outputStream().use { out ->
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw IllegalStateException("Could not encode PNG.")
+        }
+        return
+    }
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, name)
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
