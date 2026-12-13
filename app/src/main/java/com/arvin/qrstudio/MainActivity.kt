@@ -1,0 +1,561 @@
+package com.arvin.qrstudio
+
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Ink = Color(0xFF252344)
+private val Muted = Color(0xFF777493)
+private val Violet = Color(0xFF7158E8)
+private val Canvas = Color(0xFFF5F4FC)
+private val Mint = Color(0xFF31C7B0)
+private val Presets = listOf(
+    "Classic" to (0xFF17152B to 0xFFFFFFFF),
+    "Violet" to (0xFF7158E8 to 0xFFFFFFFF),
+    "Ocean" to (0xFF087EA4 to 0xFFFFFFFF),
+    "Forest" to (0xFF167A55 to 0xFFFFFFFF),
+    "Rose" to (0xFFC43D72 to 0xFFFFF7FA),
+    "Midnight" to (0xFF202A44 to 0xFFEAF0FF)
+)
+private val Kinds = listOf("Text", "URL", "Wi-Fi", "Email", "Phone", "SMS", "Contact", "Location")
+
+data class HistoryEntry(val kind: String, val payload: String, val createdAt: Long)
+
+object NativeQr {
+    init { System.loadLibrary("qrengine") }
+    external fun encode(payload: String, size: Int): ByteArray
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { QRStudioApp(onScan = ::launchScanner) }
+    }
+
+    private fun launchScanner(onResult: (String) -> Unit) {
+        try {
+            GmsBarcodeScanning.getClient(this).startScan()
+                .addOnSuccessListener { barcode -> barcode.rawValue?.let(onResult) }
+                .addOnFailureListener {
+                    Toast.makeText(this, "Scanner unavailable. Check Google Play services.", Toast.LENGTH_LONG).show()
+                }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not start scanner on this device.", Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QRStudioApp(onScan: ((String) -> Unit) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("qr_studio", 0) }
+    var persian by rememberSaveable { mutableStateOf(prefs.getBoolean("persian", false)) }
+    var page by rememberSaveable { mutableStateOf("Home") }
+    var kind by rememberSaveable { mutableStateOf("Text") }
+    var input by rememberSaveable { mutableStateOf("") }
+    var second by rememberSaveable { mutableStateOf("") }
+    var third by rememberSaveable { mutableStateOf("") }
+    var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
+    var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var payload by rememberSaveable { mutableStateOf("") }
+    var scanResult by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(loadHistory(prefs)) }
+    val scope = rememberCoroutineScope()
+    val isFa = persian
+    fun label(en: String, fa: String) = if (isFa) fa else en
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Violet, secondary = Mint, background = Canvas,
+        surface = Color.White, onPrimary = Color.White, onBackground = Ink,
+        onSurface = Ink
+    )) {
+        Scaffold(
+            containerColor = Canvas,
+            bottomBar = {
+                NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
+                    val destinations = listOf(
+                        Triple("Home", Icons.Filled.Home, label("Home", "خانه")),
+                        Triple("Create", Icons.Filled.QrCode2, label("Create", "ساخت")),
+                        Triple("Scan", Icons.Filled.CenterFocusStrong, label("Scan", "اسکن")),
+                        Triple("History", Icons.Filled.History, label("History", "تاریخچه")),
+                        Triple("Settings", Icons.Filled.Settings, label("Settings", "تنظیمات"))
+                    )
+                    destinations.forEach { (key, icon, title) ->
+                        NavigationBarItem(
+                            selected = page == key,
+                            onClick = {
+                                page = key
+                                if (key == "Scan") onScan { scanResult = it; page = "Scan" }
+                            },
+                            icon = { Icon(icon, contentDescription = title) },
+                            label = { Text(title, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+                            .background(Violet), contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Filled.QrCode2, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Ink)
+                        Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = Muted)
+                    }
+                    IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Settings", "تنظیمات"), tint = Muted) }
+                }
+
+                when (page) {
+                    "Home" -> HomeScreen(
+                        isFa, bitmap, history.size,
+                        onCreate = { page = "Create" },
+                        onScan = { page = "Scan"; onScan { scanResult = it; page = "Scan" } },
+                        onHistory = { page = "History" }
+                    )
+                    "Create" -> CreateScreen(
+                        isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = "" },
+                        input, { input = it }, second, { second = it }, third, { third = it },
+                        foreground, background,
+                        onPreset = { fg, bg -> foreground = fg; background = bg },
+                        bitmap, busy, error,
+                        onGenerate = {
+                            val data = makePayload(kind, input, second, third)
+                            if (data.isBlank()) {
+                                error = label("Please fill in the required field.", "لطفاً فیلد ضروری را تکمیل کن.")
+                            } else {
+                                busy = true; error = ""
+                                scope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.Default) { makeBitmap(data) }
+                                        bitmap = result
+                                        payload = data
+                                        history = (listOf(HistoryEntry(kind, data, System.currentTimeMillis())) + history).take(50)
+                                        saveHistory(prefs, history)
+                                    } catch (e: Exception) {
+                                        error = e.message ?: label("Could not create this QR code.", "ساخت QR ناموفق بود.")
+                                    } finally { busy = false }
+                                }
+                            }
+                        },
+                        onSave = {
+                            bitmap?.let { image ->
+                                try { saveToGallery(context, image); Toast.makeText(context, label("Saved to gallery", "در گالری ذخیره شد"), Toast.LENGTH_SHORT).show() }
+                                catch (e: Exception) { Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show() }
+                            }
+                        },
+                        onShare = {
+                            bitmap?.let { image ->
+                                try { shareBitmap(context, image) }
+                                catch (_: Exception) { Toast.makeText(context, label("Sharing failed", "اشتراک‌گذاری ناموفق بود"), Toast.LENGTH_SHORT).show() }
+                            }
+                        }
+                    )
+                    "Scan" -> ScanScreen(isFa, scanResult,
+                        onStart = { onScan { scanResult = it; page = "Scan" } },
+                        onCopy = { copyText(context, scanResult); Toast.makeText(context, label("Copied", "کپی شد"), Toast.LENGTH_SHORT).show() },
+                        onOpen = { openResult(context, scanResult) }
+                    )
+                    "History" -> HistoryScreen(isFa, history,
+                        onSelect = { entry ->
+                            kind = entry.kind; payload = entry.payload; page = "Create"
+                            input = entry.payload
+                        },
+                        onClear = { history = emptyList(); saveHistory(prefs, history) }
+                    )
+                    else -> SettingsScreen(isFa, onLanguage = {
+                        persian = it
+                        prefs.edit().putBoolean("persian", it).apply()
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    fa: Boolean, bitmap: Bitmap?, count: Int,
+    onCreate: () -> Unit, onScan: () -> Unit, onHistory: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF29244F)),
+            shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(22.dp)) {
+                Text(if (fa) "ایده‌ات را به QR تبدیل کن" else "Turn anything into a QR",
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(if (fa) "سریع، ساده و کاملاً روی دستگاه خودت." else "Fast, simple and generated right on your device.",
+                    color = Color(0xFFD8D4F5), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR جدید" else "Create a QR code")
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickCard(Modifier.weight(1f), Icons.Filled.CenterFocusStrong, if (fa) "اسکن کد" else "Scan code", onScan)
+            QuickCard(Modifier.weight(1f), Icons.Filled.History, if (fa) "تاریخچه" else "History ($count)", onHistory)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(if (fa) "آخرین کد ساخته‌شده" else "Latest QR preview", fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(10.dp))
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(190.dp))
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(68.dp))
+                    Text(if (fa) "هنوز کدی نساخته‌ای" else "Your QR preview will appear here", color = Muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickCard(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: () -> Unit) {
+    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Icon(icon, null, tint = Violet, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(title, fontWeight = FontWeight.SemiBold, color = Ink)
+        }
+    }
+}
+
+@Composable
+private fun CreateScreen(
+    fa: Boolean, kind: String, onKind: (String) -> Unit,
+    input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
+    third: String, onThird: (String) -> Unit,
+    foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
+    bitmap: Bitmap?, busy: Boolean, error: String, onGenerate: () -> Unit,
+    onSave: () -> Unit, onShare: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Text(if (fa) "نوع کد" else "QR content type", color = Ink, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Kinds) { item ->
+                FilterChip(selected = kind == item, onClick = { onKind(item) }, label = { Text(kindLabel(item, fa)) })
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        when (kind) {
+            "Wi-Fi" -> {
+                InputField(if (fa) "نام شبکه (SSID)" else "Network name (SSID)", input, onInput)
+                InputField(if (fa) "رمز عبور" else "Password", second, onSecond)
+            }
+            "Email" -> {
+                InputField(if (fa) "آدرس ایمیل" else "Email address", input, onInput)
+                InputField(if (fa) "موضوع (اختیاری)" else "Subject (optional)", second, onSecond)
+                InputField(if (fa) "متن پیام (اختیاری)" else "Message (optional)", third, onThird, true)
+            }
+            "SMS" -> {
+                InputField(if (fa) "شماره تلفن" else "Phone number", input, onInput)
+                InputField(if (fa) "پیام" else "Message", second, onSecond, true)
+            }
+            "Contact" -> {
+                InputField(if (fa) "نام کامل" else "Full name", input, onInput)
+                InputField(if (fa) "شماره تلفن" else "Phone number", second, onSecond)
+                InputField(if (fa) "ایمیل (اختیاری)" else "Email (optional)", third, onThird)
+            }
+            "Location" -> {
+                InputField(if (fa) "عرض جغرافیایی" else "Latitude", input, onInput)
+                InputField(if (fa) "طول جغرافیایی" else "Longitude", second, onSecond)
+            }
+            else -> InputField(when (kind) {
+                "URL" -> if (fa) "نشانی وب" else "Website URL"
+                "Phone" -> if (fa) "شماره تلفن" else "Phone number"
+                else -> if (fa) "متن" else "Text"
+            }, input, onInput, true)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(if (fa) "رنگ‌بندی" else "Color theme", color = Ink, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(Presets) { preset ->
+                val selected = foreground == preset.second.first && background == preset.second.second
+                Column(
+                    Modifier.clip(RoundedCornerShape(14.dp)).border(if (selected) 2.dp else 1.dp, if (selected) Violet else Color(0xFFE7E5F0), RoundedCornerShape(14.dp))
+                        .clickable { onPreset(preset.second.first, preset.second.second) }.padding(9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(preset.second.first)).border(3.dp, Color(preset.second.second), CircleShape))
+                    Text(preset.first, style = MaterialTheme.typography.labelSmall, color = Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code") }
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(18.dp))
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (fa) "پیش‌نمایش" else "Live preview", fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(12.dp))
+                if (bitmap != null) {
+                    Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(220.dp).background(Color.White))
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onSave) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save") }
+                        Button(onClick = onShare) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share") }
+                    }
+                } else {
+                    Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(100.dp))
+                    Text(if (fa) "پس از ساخت، کد اینجا نمایش داده می‌شود" else "Your generated QR code appears here", color = Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(if (fa) "توجه: اطلاعات فقط روی دستگاه پردازش می‌شود." else "Privacy: QR content is encoded locally on your device.", color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun InputField(label: String, value: String, onValue: (String) -> Unit, multiline: Boolean = false) {
+    OutlinedTextField(
+        value = value, onValueChange = onValue, label = { Text(label) },
+        modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
+        minLines = if (multiline) 3 else 1, maxLines = if (multiline) 6 else 1,
+        shape = RoundedCornerShape(16.dp)
+    )
+}
+
+@Composable
+private fun ScanScreen(fa: Boolean, result: String, onStart: () -> Unit, onCopy: () -> Unit, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF29244F)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.CenterFocusStrong, null, tint = Mint, modifier = Modifier.size(64.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(if (fa) "اسکنر کد" else "QR & barcode scanner", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (fa) "دوربین را روی کد نگه دار." else "Point your camera at a code to scan it.", color = Color(0xFFD8D4F5))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Mint)) {
+                    Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "شروع اسکن" else "Start scanning")
+                }
+            }
+        }
+        if (result.isNotBlank()) {
+            Spacer(Modifier.height(20.dp))
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(if (fa) "نتیجه اسکن" else "Scan result", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(result, color = Ink)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, null); Text(if (fa) "کپی" else "Copy") }
+                        if (result.startsWith("http://") || result.startsWith("https://")) Button(onClick = onOpen) { Icon(Icons.Filled.OpenInBrowser, null); Text(if (fa) "باز کردن" else "Open") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryScreen(fa: Boolean, entries: List<HistoryEntry>, onSelect: (HistoryEntry) -> Unit, onClear: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (fa) "کدهای اخیر" else "Recent codes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClear, enabled = entries.isNotEmpty()) { Text(if (fa) "پاک کردن" else "Clear") }
+        }
+        if (entries.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (fa) "هنوز تاریخچه‌ای وجود ندارد." else "No generated QR codes yet.", color = Muted)
+            }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(entries) { entry ->
+                Card(Modifier.fillMaxWidth().clickable { onSelect(entry) }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.QrCode2, null, tint = Violet, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(kindLabel(entry.kind, fa), fontWeight = FontWeight.Bold)
+                            Text(entry.payload, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Text(SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.getDefault()).format(Date(entry.createdAt)), color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text(if (fa) "تنظیمات" else "Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(18.dp)) {
+                Text(if (fa) "زبان برنامه" else "App language", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(selected = !fa, onClick = { onLanguage(false) }, label = { Text("English") })
+                    FilterChip(selected = fa, onClick = { onLanguage(true) }, label = { Text("فارسی") })
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(18.dp)) {
+                Text("QR Studio", fontWeight = FontWeight.Bold)
+                Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = Muted)
+                Spacer(Modifier.height(8.dp))
+                Text(if (fa) "ساخت کدها به‌صورت محلی انجام می‌شود و محتوای آن‌ها به سرور ارسال نمی‌شود." else "QR codes are generated locally. Your content is not sent to a server.", color = Muted)
+            }
+        }
+    }
+}
+
+private fun kindLabel(kind: String, fa: Boolean): String = if (!fa) kind else when (kind) {
+    "Text" -> "متن"; "URL" -> "پیوند"; "Wi-Fi" -> "وای‌فای"; "Email" -> "ایمیل"
+    "Phone" -> "تلفن"; "SMS" -> "پیامک"; "Contact" -> "مخاطب"; "Location" -> "موقعیت"
+    else -> kind
+}
+
+private fun escapeWifi(value: String) = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
+private fun makePayload(kind: String, a: String, b: String, c: String): String {
+    val first = a.trim()
+    return when (kind) {
+        "Text" -> first
+        "URL" -> if (first.isBlank()) "" else if (first.startsWith("http://") || first.startsWith("https://")) first else "https://$first"
+        "Wi-Fi" -> if (first.isBlank()) "" else "WIFI:T:WPA;S:${escapeWifi(first)};P:${escapeWifi(b)};;"
+        "Email" -> if (first.isBlank()) "" else "mailto:$first" + if (b.isNotBlank() || c.isNotBlank()) "?subject=${android.net.Uri.encode(b)}&body=${android.net.Uri.encode(c)}" else ""
+        "Phone" -> if (first.isBlank()) "" else "tel:$first"
+        "SMS" -> if (first.isBlank()) "" else "SMSTO:$first:$b"
+        "Contact" -> if (first.isBlank()) "" else "BEGIN:VCARD\nVERSION:3.0\nFN:$first\nTEL:$b\nEMAIL:$c\nEND:VCARD"
+        "Location" -> if (first.toDoubleOrNull() == null || b.toDoubleOrNull() == null) "" else "geo:$first,$b"
+        else -> first
+    }
+}
+
+private fun makeBitmap(data: String): Bitmap {
+    require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
+    val size = 640
+    val matrix = NativeQr.encode(data, size)
+    require(matrix.size == size * size) { "QR engine returned an invalid image." }
+    val pixels = IntArray(matrix.size) { i -> if (matrix[i].toInt() != 0) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, size, 0, 0, size, size) }
+}
+
+private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
+    val name = "QRStudio_${System.currentTimeMillis()}.png"
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, name)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
+    }
+    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ?: throw IllegalStateException("Could not create gallery file.")
+    try {
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw IllegalStateException("Could not encode PNG.")
+        } ?: throw IllegalStateException("Could not open gallery file.")
+    } catch (e: Exception) {
+        context.contentResolver.delete(uri, null, null)
+        throw e
+    }
+}
+
+private fun shareBitmap(context: android.content.Context, bitmap: Bitmap) {
+    val file = java.io.File(context.cacheDir, "shared_qr.png")
+    file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share QR code"))
+}
+
+private fun copyText(context: android.content.Context, text: String) {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QR result", text))
+}
+
+private fun openResult(context: android.content.Context, text: String) {
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(text))) }
+    catch (_: Exception) { Toast.makeText(context, "No app can open this link.", Toast.LENGTH_SHORT).show() }
+}
+
+private fun loadHistory(prefs: android.content.SharedPreferences): List<HistoryEntry> {
+    return try {
+        val array = JSONArray(prefs.getString("history", "[]"))
+        (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            HistoryEntry(item.optString("kind"), item.optString("payload"), item.optLong("createdAt"))
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun saveHistory(prefs: android.content.SharedPreferences, entries: List<HistoryEntry>) {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        array.put(JSONObject().put("kind", entry.kind).put("payload", entry.payload).put("createdAt", entry.createdAt))
+    }
+    prefs.edit().putString("history", array.toString()).apply()
+}
