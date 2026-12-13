@@ -235,6 +235,7 @@ private fun QRStudioApp() {
         }
     }
 }
+}
 
 @Composable
 private fun HomeScreen(
