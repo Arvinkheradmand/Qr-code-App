@@ -263,8 +263,8 @@ private fun QRStudioApp() {
                                 mediaServer?.stop()
                                 mediaServer = null
                                 mediaLink = ""
+                                kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
                             }
-                            kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
                         },
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
