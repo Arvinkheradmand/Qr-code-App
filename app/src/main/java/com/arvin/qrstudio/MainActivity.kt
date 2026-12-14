@@ -194,7 +194,7 @@ private fun QRStudioApp() {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val pagePayloads = if (kind == "Text") splitTextPayload(data) else listOf(data)
+                                        val pagePayloads = if (kind == "Text") splitTextPayload(data, errorCorrection) else listOf(data)
                                         val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
                                         qrBitmaps = result
                                         pageIndex = 0
@@ -213,7 +213,7 @@ private fun QRStudioApp() {
                                 try {
                                     when (exportFormat) {
                                         "SVG" -> {
-                                            val source = if (qrBitmaps.size > 1) splitTextPayload(payload).getOrNull(pageIndex) ?: payload else payload
+                                            val source = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection).getOrNull(pageIndex) ?: payload else payload
                                             val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source, when(errorCorrection) { "L" -> 1; "M" -> 2; "Q" -> 3; "H" -> 4; else -> 2 }))
                                             val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                             val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
@@ -248,7 +248,7 @@ private fun QRStudioApp() {
                             busy = true; error = ""
                             scope.launch {
                                 try {
-                                    val pages = splitTextPayload(entry.payload)
+                                    val pages = splitTextPayload(entry.payload, errorCorrection)
                                     val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {
@@ -579,32 +579,22 @@ private fun escapeWifi(value: String) = value.replace("\\", "\\\\").replace(";",
 private fun makePayload(kind: String, a: String, b: String, c: String): String =
     QrPayloadBuilder.build(kind, a, b, c)
 
-private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
-    if (text.toByteArray(Charsets.UTF_8).size <= 2800) return listOf(text)
-    val chunks = mutableListOf<String>()
-    val current = StringBuilder()
-    var currentBytes = 0
-    var offset = 0
-    while (offset < text.length) {
-        val codePoint = text.codePointAt(offset)
-        val part = String(Character.toChars(codePoint))
-        val partBytes = part.toByteArray(Charsets.UTF_8).size
-        if (currentBytes + partBytes > maxBytes && current.isNotEmpty()) {
-            chunks.add(current.toString())
-            current.setLength(0)
-            currentBytes = 0
-        }
-        current.append(part)
-        currentBytes += partBytes
-        offset += Character.charCount(codePoint)
+private fun splitTextPayload(text: String, errorCorrection: String = "M"): List<String> {
+    // Conservative byte capacities leave room for QR headers, ECI metadata and page labels.
+    val maxPayloadBytes = when (errorCorrection) {
+        "L" -> 2700
+        "M" -> 2100
+        "Q" -> 1450
+        "H" -> 1000
+        else -> 2100
     }
-    if (current.isNotEmpty()) chunks.add(current.toString())
+    if (text.toByteArray(Charsets.UTF_8).size <= maxPayloadBytes) return listOf(text)
+    val chunks = Utf8QrChunker.split(text, maxPayloadBytes - 24)
     val total = chunks.size
     return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
-
 private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", errorCorrection: String = "M", gradientEnd: Long? = null): Bitmap {
-    require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
+    val capacity = when (errorCorrection) { "L" -> 2700; "M" -> 2100; "Q" -> 1450; "H" -> 1000; else -> 2100 }\n    require(data.toByteArray(Charsets.UTF_8).size <= capacity) { "This content exceeds the selected QR error-correction capacity. Split it into pages or choose a lower correction level." }
     val size = 640
     val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, when(errorCorrection) { "L" -> 1; "M" -> 2; "Q" -> 3; "H" -> 4; else -> 2 }))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
