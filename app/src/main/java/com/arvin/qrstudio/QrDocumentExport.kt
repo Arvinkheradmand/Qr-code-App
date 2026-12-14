@@ -66,7 +66,7 @@ object QrDocumentExporter {
                 val side = 520f
                 val left = (595f - side) / 2f
                 val top = 120f
-                val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+                val paint = Paint().apply { isFilterBitmap = false }
                 page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + side, top + side), paint)
                 document.finishPage(page)
             }
