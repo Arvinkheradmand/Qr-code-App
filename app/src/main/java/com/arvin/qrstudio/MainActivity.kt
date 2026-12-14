@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,12 +54,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Ink = Color(0xFF252344)
-private val Muted = Color(0xFF777493)
-private val Violet = Color(0xFF7158E8)
-private val Canvas = Color(0xFFF5F4FC)
-private val Mint = Color(0xFF31C7B0)
 private val VazirmatnFamily = FontFamily(Font(R.font.vazirmatn_regular))
+@Composable private fun inkColor() = MaterialTheme.colorScheme.onSurface
+@Composable private fun mutedColor() = MaterialTheme.colorScheme.onSurfaceVariant
+@Composable private fun primaryColor() = MaterialTheme.colorScheme.primary
+@Composable private fun secondaryColor() = MaterialTheme.colorScheme.secondary
+@Composable private fun canvasColor() = MaterialTheme.colorScheme.background
+
 private val Presets = listOf(
     "Classic Black" to (0xFF17152B to 0xFFFFFFFF),
     "Ocean Blue" to (0xFF087EA4 to 0xFFFFFFFF),
@@ -95,6 +97,8 @@ private fun QRStudioApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("qr_studio", 0) }
     var persian by rememberSaveable { mutableStateOf(prefs.getBoolean("persian", false)) }
+    var themeMode by rememberSaveable { mutableStateOf(prefs.getString("theme_mode", "System") ?: "System") }
+    val darkTheme = when (themeMode) { "Dark" -> true; "Light" -> false; else -> isSystemInDarkTheme() }
     var page by rememberSaveable { mutableStateOf("Home") }
     var kind by rememberSaveable { mutableStateOf("Text") }
     var input by rememberSaveable { mutableStateOf("") }
@@ -182,16 +186,31 @@ private fun QRStudioApp() {
     fun label(en: String, fa: String) = if (isFa) fa else en
 
     CompositionLocalProvider(LocalLayoutDirection provides if (isFa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = Violet, secondary = Mint, background = Canvas,
-        surface = Color.White, onPrimary = Color.White, onBackground = Ink,
-        onSurface = Ink
-    ), typography = Typography()) {
+    val appColors = if (darkTheme) darkColorScheme(
+        primary = Color(0xFFB8AAFF),
+        secondary = Color(0xFF65DCCB),
+        background = Color(0xFF12111A),
+        surface = Color(0xFF211F2D),
+        onPrimary = Color(0xFF211A45),
+        onBackground = Color(0xFFF4F1FF),
+        onSurface = Color(0xFFF4F1FF),
+        onSurfaceVariant = Color(0xFFBDB8D1)
+    ) else lightColorScheme(
+        primary = Color(0xFF7158E8),
+        secondary = Color(0xFF31C7B0),
+        background = Color(0xFFF5F4FC),
+        surface = Color.White,
+        onPrimary = Color.White,
+        onBackground = Color(0xFF252344),
+        onSurface = Color(0xFF252344),
+        onSurfaceVariant = Color(0xFF777493)
+    )
+    MaterialTheme(colorScheme = appColors, typography = Typography()) {
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(fontFamily = if (isFa) VazirmatnFamily else FontFamily.SansSerif)) {
         Scaffold(
-            containerColor = Canvas,
+            containerColor = canvasColor(),
             bottomBar = {
-                NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
                     val destinations = listOf(
                         Triple("Home", Icons.Filled.Home, label("Home", "خانه")),
                         Triple("Create", Icons.Filled.QrCode2, label("Create", "ساخت")),
@@ -221,14 +240,14 @@ private fun QRStudioApp() {
                 ) {
                     Box(
                         Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                            .background(Violet), contentAlignment = Alignment.Center
+                            .background(primaryColor()), contentAlignment = Alignment.Center
                     ) { Icon(Icons.Filled.QrCode2, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Ink)
-                        Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = inkColor())
+                        Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = mutedColor())
                     }
-                    IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Settings", "تنظیمات"), tint = Muted) }
+                    IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Settings", "تنظیمات"), tint = mutedColor()) }
                 }
 
                 when (page) {
@@ -355,10 +374,18 @@ private fun QRStudioApp() {
                         },
                         onClear = { history = emptyList(); saveHistory(prefs, history) }
                     )
-                    else -> SettingsScreen(isFa, onLanguage = {
-                        persian = it
-                        prefs.edit().putBoolean("persian", it).apply()
-                    })
+                    else -> SettingsScreen(
+                        fa = isFa,
+                        onLanguage = {
+                            persian = it
+                            prefs.edit().putBoolean("persian", it).apply()
+                        },
+                        themeMode = themeMode,
+                        onThemeMode = {
+                            themeMode = it
+                            prefs.edit().putString("theme_mode", it).apply()
+                        }
+                    )
                 }
             }
         }
@@ -384,7 +411,7 @@ private fun HomeScreen(
                 Text(if (fa) "سریع، ساده و کاملاً روی دستگاه خودت." else "Fast, simple and generated right on your device.",
                     color = Color(0xFFD8D4F5), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(16.dp)) {
+                Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = secondaryColor()), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR جدید" else "Create a QR code")
                 }
             }
@@ -413,7 +440,7 @@ private fun HomeScreen(
 private fun QuickCard(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: () -> Unit) {
     Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Icon(icon, null, tint = Violet, modifier = Modifier.size(28.dp))
+            Icon(icon, null, tint = primaryColor(), modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(12.dp))
             Text(title, fontWeight = FontWeight.SemiBold, color = Ink)
         }
@@ -510,7 +537,7 @@ private fun CreateScreen(
             items(Presets) { preset ->
                 val selected = foreground == preset.second.first && background == preset.second.second
                 Column(
-                    Modifier.clip(RoundedCornerShape(14.dp)).border(if (selected) 2.dp else 1.dp, if (selected) Violet else Color(0xFFE7E5F0), RoundedCornerShape(14.dp))
+                    Modifier.clip(RoundedCornerShape(14.dp)).border(if (selected) 2.dp else 1.dp, if (selected) primaryColor() else Color(0xFFE7E5F0), RoundedCornerShape(14.dp))
                         .clickable { onPreset(preset.second.first, preset.second.second) }.padding(9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -668,7 +695,7 @@ private fun HistoryScreen(fa: Boolean, entries: List<HistoryEntry>, onSelect: (H
 }
 
 @Composable
-private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
+private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode: String, onThemeMode: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(if (fa) "تنظیمات" else "Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
@@ -683,7 +710,23 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(18.dp)) {
+                Text(if (fa) "ظاهر برنامه" else "Appearance", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("System", "Light", "Dark").forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { onThemeMode(mode) },
+                            label = { Text(when (mode) { "System" -> if (fa) "سیستم" else "System"; "Light" -> if (fa) "روشن" else "Light"; else -> if (fa) "تیره" else "Dark" }) }
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp)) {
                 Text("QR Studio", fontWeight = FontWeight.Bold)
                 Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = Muted)
