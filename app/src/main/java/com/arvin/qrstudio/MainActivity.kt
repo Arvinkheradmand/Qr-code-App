@@ -128,6 +128,8 @@ private fun QRStudioApp() {
                 val decoded = loadLogoBitmap(context, uri) ?: throw IllegalArgumentException("The selected image could not be decoded.")
                 logoBitmap?.recycle()
                 logoBitmap = decoded
+                bitmap = null
+                qrBitmaps = emptyList()
                 errorCorrection = "H"
                 prefs.edit().putString("logo_uri", uri.toString()).apply()
             } catch (e: Exception) {
@@ -210,8 +212,8 @@ private fun QRStudioApp() {
                         foreground, background,
                         logoBitmap = logoBitmap, logoScale = logoScale,
                         onLogoPick = { logoPicker.launch(arrayOf("image/*")) },
-                        onLogoClear = { logoBitmap?.recycle(); logoBitmap = null; prefs.edit().remove("logo_uri").apply() },
-                        onLogoScale = { logoScale = it },
+                        onLogoClear = { logoBitmap?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList(); prefs.edit().remove("logo_uri").apply() },
+                        onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onPreset = { fg, bg -> foreground = fg; background = bg; foregroundHex = String.format("%06X", fg.toInt() and 0xFFFFFF); backgroundHex = String.format("%06X", bg.toInt() and 0xFFFFFF) },
                         qrStyle = qrStyle, onQrStyle = { qrStyle = it },
                         errorCorrection = errorCorrection, onErrorCorrection = { errorCorrection = it },
