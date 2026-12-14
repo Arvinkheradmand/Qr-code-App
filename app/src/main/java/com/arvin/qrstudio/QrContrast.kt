@@ -12,9 +12,9 @@ object QrContrast {
     }
 
     fun luminance(color: Int): Double {
-        val red = linear(android.graphics.Color.red(color))
-        val green = linear(android.graphics.Color.green(color))
-        val blue = linear(android.graphics.Color.blue(color))
+        val red = linear((color ushr 16) and 0xFF)
+        val green = linear((color ushr 8) and 0xFF)
+        val blue = linear(color and 0xFF)
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue
     }
 
