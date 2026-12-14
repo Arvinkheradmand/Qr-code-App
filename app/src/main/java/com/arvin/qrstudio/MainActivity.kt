@@ -731,7 +731,7 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
                 Text("QR Studio", fontWeight = FontWeight.Bold)
                 Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = mutedColor())
                 Spacer(Modifier.height(8.dp))
-                Text(if (fa) "ساخت کدها به‌صورت محلی انجام می‌شود و محتوای آن‌ها به سرور ارسال نمی‌شود." else "QR codes are generated locally. Your content is not sent to a server.", color = mutedColor())
+                Text(if (fa) "ساخت QR روی دستگاه انجام می‌شود. فایل‌های انتخابی فقط از طریق شبکه محلی و تا زمان باز بودن برنامه در دسترس هستند." else "QR codes are generated on-device. Selected media is served only over your local network while the app remains open.", color = mutedColor())
             }
         }
     }
