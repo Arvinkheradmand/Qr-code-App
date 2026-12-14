@@ -154,7 +154,7 @@ private fun LiveCameraPreview(modifier: Modifier, onDetected: (String) -> Unit, 
     val controller = remember(context) {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            setEnabledUseCases(CameraController.PREVIEW or CameraController.IMAGE_ANALYSIS)
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
         }
     }

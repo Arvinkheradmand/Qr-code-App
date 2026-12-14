@@ -84,7 +84,7 @@ object QrMatrixRenderer {
             val tileLeft = (size - tileSide) / 2f
             val tileTop = (size - tileSide) / 2f
             val tile = RectF(tileLeft, tileTop, tileLeft + tileSide, tileTop + tileSide)
-            val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.FILL }
+            val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; this.style = Paint.Style.FILL }
             canvas.drawRoundRect(tile, tileSide * 0.16f, tileSide * 0.16f, tilePaint)
             tilePaint.color = 0xFFE7E5F0.toInt()
             tilePaint.style = Paint.Style.STROKE
