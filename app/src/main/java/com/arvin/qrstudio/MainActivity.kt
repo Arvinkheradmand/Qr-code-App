@@ -209,8 +209,20 @@ private fun QRStudioApp() {
                         onSave = {
                             bitmap?.let { image ->
                                 try {
-                                    val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
-                                    saveExportToGallery(context, image, settings)
+                                    when (exportFormat) {
+                                        "SVG" -> {
+                                            val source = if (qrBitmaps.size > 1) splitTextPayload(payload).getOrNull(pageIndex) ?: payload else payload
+                                            val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source))
+                                            val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
+                                            val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style)
+                                            saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml")
+                                        }
+                                        "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(image), "pdf", "application/pdf")
+                                        else -> {
+                                            val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
+                                            saveExportToGallery(context, image, settings)
+                                        }
+                                    }
                                     Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show()
                                 }
                                 catch (e: Exception) { Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show() }
@@ -405,13 +417,17 @@ private fun CreateScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = exportFormat == "PNG", onClick = { onExportFormat("PNG") }, label = { Text("PNG") })
             FilterChip(selected = exportFormat == "JPG", onClick = { onExportFormat("JPG") }, label = { Text("JPG") })
+            FilterChip(selected = exportFormat == "SVG", onClick = { onExportFormat("SVG") }, label = { Text("SVG") })
+            FilterChip(selected = exportFormat == "PDF", onClick = { onExportFormat("PDF") }, label = { Text("PDF") })
         }
         Text(if (fa) "وضوح: $exportResolution × $exportResolution پیکسل" else "Resolution: $exportResolution × $exportResolution px", color = Muted)
         Slider(value = exportResolution.toFloat(), onValueChange = { onExportResolution(it.toInt()) }, valueRange = 512f..8192f, steps = 14)
         if (exportFormat == "JPG") {
             Text(if (fa) "کیفیت JPG: $jpegQuality از ۱۰۰" else "JPEG quality: $jpegQuality / 100", color = Muted)
             Slider(value = jpegQuality.toFloat(), onValueChange = { onJpegQuality(it.toInt().coerceIn(1, 100)) }, valueRange = 1f..100f)
-        } else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = Muted)
+        } else if (exportFormat == "SVG") Text(if (fa) "خروجی برداری و مقیاس‌پذیر" else "Scalable vector export", color = Muted)
+        else if (exportFormat == "PDF") Text(if (fa) "خروجی سند PDF" else "PDF document export", color = Muted)
+        else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = Muted)
         Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code") }
