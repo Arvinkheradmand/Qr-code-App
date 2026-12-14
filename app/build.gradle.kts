@@ -49,5 +49,6 @@ dependencies {
     implementation("androidx.camera:camera-mlkit-vision:1.4.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.github.yalantis:ucrop:2.2.10")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
