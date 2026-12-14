@@ -209,25 +209,40 @@ private fun QRStudioApp() {
                             }
                         },
                         onSave = {
-                            bitmap?.let { image ->
-                                try {
-                                    when (exportFormat) {
-                                        "SVG" -> {
-                                            val source = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection).getOrNull(pageIndex) ?: payload else payload
-                                            val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(errorCorrection)))
-                                            val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
-                                            val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
-                                            saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml")
+                            bitmap?.let {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        when (exportFormat) {
+                                            "SVG" -> {
+                                                val source = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection).getOrNull(pageIndex) ?: payload else payload
+                                                val matrix = withContext(Dispatchers.Default) {
+                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(errorCorrection)))
+                                                }
+                                                val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
+                                                val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
+                                                withContext(Dispatchers.IO) { saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml") }
+                                            }
+                                            "PDF" -> {
+                                                val pdf = withContext(Dispatchers.Default) { QrDocumentExporter.pdf(qrBitmaps.ifEmpty { listOfNotNull(bitmap) }) }
+                                                withContext(Dispatchers.IO) { saveQrDocument(context, pdf, "pdf", "application/pdf") }
+                                            }
+                                            else -> {
+                                                val pages = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection) else listOf(payload)
+                                                val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
+                                                withContext(Dispatchers.IO) {
+                                                    val images = pages.asSequence().map { pageData ->
+                                                        makeBitmap(pageData, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, exportResolution)
+                                                    }
+                                                    saveExportToGallery(context, images, settings, pages.size)
+                                                }
+                                            }
                                         }
-                                        "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(if (qrBitmaps.isNotEmpty()) qrBitmaps else listOf(image)), "pdf", "application/pdf")
-                                        else -> {
-                                            val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
-                                            saveExportToGallery(context, if (qrBitmaps.isNotEmpty()) qrBitmaps else listOf(image), settings)
-                                        }
-                                    }
-                                    Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show()
+                                    } finally { busy = false }
                                 }
-                                catch (e: Exception) { Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show() }
                             }
                         },
                         onShare = {
@@ -597,43 +612,47 @@ private fun splitTextPayload(text: String, errorCorrection: String = "M"): List<
     val total = chunks.size
     return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
-private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", errorCorrection: String = "M", gradientEnd: Long? = null): Bitmap {
+private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", errorCorrection: String = "M", gradientEnd: Long? = null, size: Int = 640): Bitmap {
     val capacity = when (errorCorrection) { "L" -> 2700; "M" -> 2100; "Q" -> 1450; "H" -> 1000; else -> 2100 }
     require(data.toByteArray(Charsets.UTF_8).size <= capacity) { "This content exceeds the selected QR error-correction capacity. Split it into pages or choose a lower correction level." }
-    val size = 640
+    require(size in 128..8192) { "Output resolution must be between 128 and 8192 pixels." }
     val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, QrErrorCorrection.zxingLevel(errorCorrection)))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
     return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt())
 }
 
 
-private fun saveExportToGallery(context: android.content.Context, bitmaps: List<Bitmap>, settings: QrExportSettings) {
-    require(bitmaps.isNotEmpty()) { "No QR pages to export." }
+private fun saveExportToGallery(context: android.content.Context, bitmaps: Sequence<Bitmap>, settings: QrExportSettings, totalCount: Int) {
+    require(totalCount > 0) { "No QR pages to export." }
     bitmaps.forEachIndexed { index, bitmap ->
-        val bytes = QrExporter.encode(bitmap, settings)
-        val png = settings.format == QrImageFormat.PNG
-        val ext = if (png) "png" else "jpg"
-        val mime = if (png) "image/png" else "image/jpeg"
-        val suffix = if (bitmaps.size > 1) "_${(index + 1).toString().padStart(2, '0')}" else ""
-        val name = "QRStudio_${System.currentTimeMillis()}$suffix.$ext"
-        if (Build.VERSION.SDK_INT < 29) {
-            val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
-            java.io.File(dir, name).writeBytes(bytes)
-        } else {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, mime)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
+        try {
+            val bytes = QrExporter.encode(bitmap, settings)
+            val png = settings.format == QrImageFormat.PNG
+            val ext = if (png) "png" else "jpg"
+            val mime = if (png) "image/png" else "image/jpeg"
+            val suffix = if (totalCount > 1) "_${(index + 1).toString().padStart(2, '0')}" else ""
+            val name = "QRStudio_${System.currentTimeMillis()}$suffix.$ext"
+            if (Build.VERSION.SDK_INT < 29) {
+                val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
+                java.io.File(dir, name).writeBytes(bytes)
+            } else {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, mime)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
+                }
+                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create gallery file.")
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Could not open gallery file.")
+                } catch (e: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw e
+                }
             }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Could not create gallery file.")
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("Could not open gallery file.")
-            } catch (e: Exception) {
-                context.contentResolver.delete(uri, null, null)
-                throw e
-            }
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 }
