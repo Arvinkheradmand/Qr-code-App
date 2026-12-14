@@ -12,6 +12,7 @@ object QrPayloadBuilder {
 
     private fun escapeVCard(value: String): String = value
         .replace("\\", "\\\\")
+        .replace("\r", "")
         .replace("\n", "\\n")
         .replace(";", "\\;")
         .replace(",", "\\,")
@@ -19,7 +20,7 @@ object QrPayloadBuilder {
     fun build(kind: String, a: String, b: String, c: String): String {
         val first = a.trim()
         return when (kind) {
-            "Text" -> first
+            "Text" -> a
             "URL" -> if (first.isBlank()) "" else if (first.startsWith("http://", true) || first.startsWith("https://", true)) first else "https://$first"
             "Wi-Fi" -> {
                 if (first.isBlank()) return ""
