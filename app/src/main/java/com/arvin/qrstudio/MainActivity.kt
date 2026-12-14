@@ -258,7 +258,7 @@ private fun QRStudioApp() {
                         Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = inkColor())
                         Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = mutedColor())
                     }
-                    IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Settings", "تنظیمات"), tint = mutedColor()) }
+                    IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Open settings", "باز کردن تنظیمات"), tint = mutedColor()) }
                 }
 
                 when (page) {
