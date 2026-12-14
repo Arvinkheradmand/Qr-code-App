@@ -71,6 +71,7 @@ data class HistoryEntry(val kind: String, val payload: String, val createdAt: Lo
 object NativeQr {
     init { System.loadLibrary("qrengine") }
     external fun encode(payload: String, size: Int): ByteArray
+    external fun encodeModules(payload: String): ByteArray
 }
 
 class MainActivity : ComponentActivity() {
@@ -532,10 +533,8 @@ private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
 private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap {
     require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
     val size = 640
-    val matrix = NativeQr.encode(data, size)
-    require(matrix.size == size * size) { "QR engine returned an invalid image." }
-    val pixels = IntArray(matrix.size) { i -> if (matrix[i].toInt() != 0) foreground.toInt() else background.toInt() }
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, size, 0, 0, size, size) }
+    val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data))
+    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt())
 }
 
 

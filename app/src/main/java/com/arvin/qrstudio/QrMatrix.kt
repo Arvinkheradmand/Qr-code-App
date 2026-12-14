@@ -1,0 +1,73 @@
+package com.arvin.qrstudio
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+
+enum class QrModuleStyle { SQUARE, GAPPED, CIRCLE, ROUNDED, VERTICAL_BARS, HORIZONTAL_BARS }
+
+data class QrMatrix(val width: Int, val height: Int, val modules: ByteArray) {
+    init { require(width > 0 && height > 0 && modules.size == width * height) }
+    operator fun get(x: Int, y: Int) = modules[y * width + x].toInt() != 0
+}
+
+object QrMatrixRenderer {
+    fun decode(encoded: ByteArray): QrMatrix {
+        require(encoded.size >= 9) { "Invalid native QR matrix." }
+        fun intAt(offset: Int): Int = (encoded[offset].toInt() and 255) or
+            ((encoded[offset + 1].toInt() and 255) shl 8) or
+            ((encoded[offset + 2].toInt() and 255) shl 16) or
+            ((encoded[offset + 3].toInt() and 255) shl 24)
+        val width = intAt(0)
+        val height = intAt(4)
+        require(width in 21..177 && height in 21..177 && encoded.size == 8 + width * height) {
+            "Native QR matrix dimensions are invalid."
+        }
+        return QrMatrix(width, height, encoded.copyOfRange(8, encoded.size))
+    }
+
+    fun render(
+        matrix: QrMatrix,
+        size: Int,
+        foreground: Int,
+        background: Int,
+        style: QrModuleStyle = QrModuleStyle.SQUARE,
+        gradientEnd: Int? = null
+    ): Bitmap {
+        require(size in 128..8192)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(background)
+        val cellW = size.toFloat() / matrix.width
+        val cellH = size.toFloat() / matrix.height
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = foreground
+            if (gradientEnd != null) shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(), foreground, gradientEnd, Shader.TileMode.CLAMP)
+        }
+        val rect = RectF()
+        for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+            if (!matrix[x, y]) continue
+            val left = x * cellW
+            val top = y * cellH
+            when (style) {
+                QrModuleStyle.SQUARE -> canvas.drawRect(left, top, left + cellW + .3f, top + cellH + .3f, paint)
+                QrModuleStyle.GAPPED -> {
+                    val insetX = cellW * .13f; val insetY = cellH * .13f
+                    canvas.drawRect(left + insetX, top + insetY, left + cellW - insetX, top + cellH - insetY, paint)
+                }
+                QrModuleStyle.CIRCLE -> canvas.drawCircle(left + cellW / 2, top + cellH / 2, minOf(cellW, cellH) * .43f, paint)
+                QrModuleStyle.ROUNDED -> {
+                    rect.set(left + cellW * .06f, top + cellH * .06f, left + cellW * .94f, top + cellH * .94f)
+                    canvas.drawRoundRect(rect, minOf(cellW, cellH) * .28f, minOf(cellW, cellH) * .28f, paint)
+                }
+                QrModuleStyle.VERTICAL_BARS -> canvas.drawRect(left + cellW * .2f, top, left + cellW * .8f, top + cellH, paint)
+                QrModuleStyle.HORIZONTAL_BARS -> canvas.drawRect(left, top + cellH * .2f, left + cellW, top + cellH * .8f, paint)
+            }
+        }
+        paint.shader = null
+        return bitmap
+    }
+}
