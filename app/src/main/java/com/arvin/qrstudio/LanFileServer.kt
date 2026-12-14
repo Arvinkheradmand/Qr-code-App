@@ -50,6 +50,7 @@ class LanFileServer(private val file: File, private val displayName: String) {
         running = false
         try { server?.close() } catch (_: Exception) { }
         server = null
+        try { file.delete() } catch (_: Exception) { }
     }
 
     private fun findLanAddress(): String {
