@@ -277,6 +277,7 @@ private fun QRStudioApp() {
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
                         mediaLink = mediaLink,
+                        onStopMedia = { mediaServer?.stop(); mediaServer = null; mediaLink = ""; input = ""; bitmap = null; qrBitmaps = emptyList() },
                         onPreset = { fg, bg -> foreground = fg; background = bg; foregroundHex = String.format("%06X", fg.toInt() and 0xFFFFFF); backgroundHex = String.format("%06X", bg.toInt() and 0xFFFFFF) },
                         qrStyle = qrStyle, onQrStyle = { qrStyle = it },
                         errorCorrection = errorCorrection, onErrorCorrection = { errorCorrection = it },
@@ -458,7 +459,7 @@ private fun CreateScreen(
     fourth: String, onFourth: (String) -> Unit, fifth: String, onFifth: (String) -> Unit,
     foreground: Long, background: Long,
     logoBitmap: Bitmap?, logoScale: Float, onLogoPick: () -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
-    onSelectMedia: (String) -> Unit, mediaLink: String,
+    onSelectMedia: (String) -> Unit, mediaLink: String, onStopMedia: () -> Unit,
     onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
     errorCorrection: String, onErrorCorrection: (String) -> Unit,
@@ -528,6 +529,7 @@ private fun CreateScreen(
                 if (mediaLink.isNotBlank() && input == mediaLink) {
                     Text(mediaLink, color = primaryColor(), style = MaterialTheme.typography.bodySmall)
                     Text(if (fa) "هر دو دستگاه باید به یک شبکه متصل باشند و QR Studio باز بماند." else "Keep QR Studio open and connect both devices to the same Wi-Fi network.", color = mutedColor(), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onStopMedia) { Text(if (fa) "توقف اشتراک‌گذاری" else "Stop sharing") }
                 }
             }
             else -> InputField(when (kind) {
