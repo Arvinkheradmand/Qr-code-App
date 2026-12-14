@@ -72,8 +72,15 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val destination = Uri.fromFile(File(context.cacheDir, "qr-crop-${System.currentTimeMillis()}.jpg"))
-            crop.launch(UCrop.of(uri, destination).withMaxResultSize(2400, 2400).withAspectRatio(1f, 1f).getIntent(context))
+            try {
+                val destinationFile = File(context.cacheDir, "qr-crop-" + System.currentTimeMillis() + ".jpg")
+                if (destinationFile.exists()) destinationFile.delete()
+                val destination = Uri.fromFile(destinationFile)
+                crop.launch(UCrop.of(uri, destination).withMaxResultSize(2400, 2400).withAspectRatio(1f, 1f).getIntent(context))
+            } catch (error: Exception) {
+                checkingImage = false
+                Toast.makeText(context, error.localizedMessage ?: "Could not open selected image.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -144,7 +151,10 @@ private fun scanCroppedImage(context: Context, uri: Uri, done: (List<String>, St
     try {
         val image = InputImage.fromFilePath(context, uri)
         val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
-        scanner.process(image).addOnSuccessListener { barcodes -> done(barcodes.mapNotNull { it.rawValue }, null); scanner.close() }
-            .addOnFailureListener { error -> done(emptyList(), error.localizedMessage ?: "Could not scan image"); scanner.close() }
+        scanner.process(image).addOnSuccessListener { barcodes ->
+            try { done(barcodes.mapNotNull { it.rawValue }, null) } finally { scanner.close() }
+        }.addOnFailureListener { error ->
+            try { done(emptyList(), error.localizedMessage ?: "Could not scan image") } finally { scanner.close() }
+        }
     } catch (error: Exception) { done(emptyList(), error.localizedMessage ?: "Could not open image") }
 }
