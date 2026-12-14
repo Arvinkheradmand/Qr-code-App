@@ -71,7 +71,7 @@ private val Presets = listOf(
     "Golden" to (0xFF9A6B13 to 0xFFFFF9E8),
     "Crimson" to (0xFFA4162A to 0xFFFFF4F4)
 )
-private val Kinds = listOf("Text", "URL", "Wi-Fi", "Email", "Phone", "SMS", "Contact", "Location")
+private val Kinds = listOf("Text", "URL", "Wi-Fi", "Email", "Phone", "SMS", "Contact", "Location", "Image", "Video")
 
 data class HistoryEntry(val kind: String, val payload: String, val createdAt: Long)
 
@@ -659,7 +659,7 @@ private fun parseHexColor(raw: String): Int? {
 
 private fun kindLabel(kind: String, fa: Boolean): String = if (!fa) kind else when (kind) {
     "Text" -> "متن"; "URL" -> "پیوند"; "Wi-Fi" -> "وای‌فای"; "Email" -> "ایمیل"
-    "Phone" -> "تلفن"; "SMS" -> "پیامک"; "Contact" -> "مخاطب"; "Location" -> "موقعیت"
+    "Phone" -> "تلفن"; "SMS" -> "پیامک"; "Contact" -> "مخاطب"; "Location" -> "موقعیت"; "Image" -> "تصویر"; "Video" -> "ویدئو"
     else -> kind
 }
 
