@@ -472,6 +472,18 @@ private fun CreateScreen(
                 InputField(if (fa) "عرض جغرافیایی" else "Latitude", input, onInput)
                 InputField(if (fa) "طول جغرافیایی" else "Longitude", second, onSecond)
             }
+            "Image", "Video" -> {
+                Text(if (fa) "فایل فقط روی شبکه محلی و بدون بارگذاری اینترنتی به اشتراک گذاشته می‌شود." else "The file is shared on your local network only. It is not uploaded to the internet.", color = Muted)
+                OutlinedButton(onClick = { onSelectMedia(kind) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Icon(if (kind == "Image") Icons.Filled.Image else Icons.Filled.VideoLibrary, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (fa) "انتخاب فایل" else "Choose ${kind.lowercase()} file")
+                }
+                if (mediaLink.isNotBlank() && input == mediaLink) {
+                    Text(mediaLink, color = Violet, style = MaterialTheme.typography.bodySmall)
+                    Text(if (fa) "هر دو دستگاه باید به یک شبکه متصل باشند و QR Studio باز بماند." else "Keep QR Studio open and connect both devices to the same Wi-Fi network.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             else -> InputField(when (kind) {
                 "URL" -> if (fa) "نشانی وب" else "Website URL"
                 "Phone" -> if (fa) "شماره تلفن" else "Phone number"
@@ -669,6 +681,30 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
     }
 }
 
+
+private fun copySelectedMedia(context: android.content.Context, uri: android.net.Uri): java.io.File {
+    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: "shared_file"
+    val extension = name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8)
+    val safeName = "qr_shared_${System.currentTimeMillis()}" + if (extension.isNotBlank()) ".$extension" else ".bin"
+    val target = java.io.File(context.cacheDir, safeName)
+    val source = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Could not read the selected file.")
+    source.use { input ->
+        target.outputStream().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= 200L * 1024L * 1024L) { "Files larger than 200 MB are not supported by local sharing." }
+                output.write(buffer, 0, count)
+            }
+        }
+    }
+    return target
+}
 
 private fun loadLogoBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
