@@ -27,11 +27,11 @@ jobs:
           packages: platform-tools
       - name: Install Android 17 SDK components
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.3.1"
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Run Android lint
@@ -59,11 +59,11 @@ jobs:
             arch: x86
             target: default
             profile: Nexus 5
-          - api-level: 37
+          - api-level: "37.0"
             arch: x86_64
             target: google_apis
             profile: Pixel 7
-          - api-level: 37
+          - api-level: "37.0"
             arch: x86_64
             target: google_apis
             profile: Pixel Tablet
@@ -81,11 +81,11 @@ jobs:
           packages: platform-tools
       - name: Install Android 17 SDK and emulator image
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "system-images;android-${{ matrix.api-level }};${{ matrix.target }};${{ matrix.arch }}"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1" "system-images;android-${{ matrix.api-level }};${{ matrix.target }};${{ matrix.arch }}"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.3.1"
       - name: Run emulator instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
