@@ -132,8 +132,9 @@ private fun QRStudioApp() {
                 busy = true
                 var copied: java.io.File? = null
                 try {
-                    copied = withContext(Dispatchers.IO) { copySelectedMedia(context, uri) }
-                    val server = LanFileServer(copied, copied.name)
+                    val copiedFile = withContext(Dispatchers.IO) { copySelectedMedia(context, uri) }
+                    copied = copiedFile
+                    val server = LanFileServer(copiedFile, copiedFile.name)
                     val link = withContext(Dispatchers.IO) { server.start() }
                     mediaServer?.stop()
                     mediaServer = server
