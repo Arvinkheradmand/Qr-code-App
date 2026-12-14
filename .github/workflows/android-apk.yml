@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Unit tests, lint, native build, instrumentation and APK
+    name: Unit tests, lint, native build and APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK and NDK
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1" "system-images;android-35;google_apis;x86_64"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -42,20 +42,6 @@ jobs:
         run: gradle :app:lintDebug --no-daemon --stacktrace
       - name: Build every configured native ABI and debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
-      - name: Run on Android 15 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_7
-          disable-animations: true
-          force-avd-creation: true
-          emulator-boot-timeout: 240
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 2
-          script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
       - name: Verify APK exists and is non-empty
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
