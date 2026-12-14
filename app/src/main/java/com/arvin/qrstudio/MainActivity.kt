@@ -188,7 +188,8 @@ private fun QRStudioApp() {
     }
     val isFa = persian
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val responsiveHorizontalPadding = when { screenWidthDp < 360 -> 12.dp; screenWidthDp < 600 -> 16.dp; else -> 24.dp }
+    val windowClass = windowSizeClass(screenWidthDp)
+    val responsiveHorizontalPadding = when (windowClass) { WindowSizeClass.COMPACT -> if (screenWidthDp < 360) 12.dp else 16.dp; WindowSizeClass.MEDIUM -> 24.dp; WindowSizeClass.EXPANDED -> 32.dp; WindowSizeClass.LARGE -> 40.dp }
     fun label(en: String, fa: String) = if (isFa) fa else en
 
     CompositionLocalProvider(LocalLayoutDirection provides if (isFa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -223,14 +224,14 @@ private fun QRStudioApp() {
         Scaffold(
             containerColor = canvasColor(),
             bottomBar = {
-                if (screenWidthDp < 840) {
+                if (windowClass == WindowSizeClass.COMPACT) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
                         destinations.forEach { (key, icon, title) ->
                             NavigationBarItem(
                                 selected = page == key,
                                 onClick = { page = key },
                                 icon = { Icon(icon, contentDescription = title) },
-                                label = if (screenWidthDp >= 380) ({ Text(title, maxLines = 1) }) else null
+                                label = if (screenWidthDp >= 360) ({ Text(title, maxLines = 1) }) else null
                             )
                         }
                     }
@@ -238,7 +239,7 @@ private fun QRStudioApp() {
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
-                if (screenWidthDp >= 840) {
+                if (windowClass != WindowSizeClass.COMPACT) {
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         destinations.forEach { (key, icon, title) ->
                             NavigationRailItem(
@@ -255,7 +256,7 @@ private fun QRStudioApp() {
                     contentAlignment = Alignment.TopCenter
                 ) {
                 Column(
-                    Modifier.widthIn(max = 1120.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
+                    Modifier.widthIn(max = if (windowClass == WindowSizeClass.LARGE) 1440.dp else if (windowClass == WindowSizeClass.EXPANDED) 1280.dp else 920.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
                 ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
@@ -453,8 +454,8 @@ private fun HomeScreen(
         Text(if (fa) "آخرین کد ساخته‌شده" else "Latest QR preview", fontWeight = FontWeight.Bold, color = inkColor())
         Spacer(Modifier.height(10.dp))
         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(190.dp))
+            Box(Modifier.fillMaxWidth().height(if (LocalConfiguration.current.screenWidthDp >= 840) 300.dp else 220.dp), contentAlignment = Alignment.Center) {
+                if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(if (LocalConfiguration.current.screenWidthDp >= 840) 240.dp else 190.dp))
                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(68.dp))
                     Text(if (fa) "هنوز کدی نساخته‌ای" else "Your QR preview will appear here", color = mutedColor())
@@ -499,7 +500,7 @@ private fun CreateScreen(
     onSave: () -> Unit, onShare: () -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.widthIn(max = if (maxWidth >= 1200.dp) 1120.dp else if (maxWidth >= 840.dp) 980.dp else 920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Text(if (fa) "نوع کد" else "QR content type", color = inkColor(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -663,7 +664,7 @@ private fun CreateScreen(
                 Text(if (fa) "پیش‌نمایش" else "Live preview", fontWeight = FontWeight.Bold, color = inkColor())
                 Spacer(Modifier.height(12.dp))
                 if (bitmap != null) {
-                    Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(220.dp).background(Color.White))
+                    Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(minOf(maxWidth * 0.62f, 300.dp)).background(Color.White))
                     if (pageCount > 1) {
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
