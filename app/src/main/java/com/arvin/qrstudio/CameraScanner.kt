@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,12 +42,82 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
-import com.yalantis.ucrop.UCrop
-import java.io.File
 import java.util.EnumMap
 import java.util.concurrent.Executors
+
+private fun qrHints(): EnumMap<DecodeHintType, Any> =
+    EnumMap<DecodeHintType, Any>(DecodeHintType::class.java).apply {
+        put(DecodeHintType.POSSIBLE_FORMATS, listOf(BarcodeFormat.QR_CODE))
+        put(DecodeHintType.TRY_HARDER, true)
+        put(DecodeHintType.ALSO_INVERTED, true)
+    }
+
+/** Decode the original gallery image; no forced crop. Tries all right-angle orientations and both binarizers. */
+internal fun decodeQrBitmap(sourceBitmap: Bitmap): List<String> {
+    require(!sourceBitmap.isRecycled && sourceBitmap.width > 0 && sourceBitmap.height > 0)
+    val results = linkedSetOf<String>()
+    val hints = qrHints()
+    for (degrees in listOf(0f, 90f, 180f, 270f)) {
+        val rotated = if (degrees == 0f) sourceBitmap else {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, matrix, true)
+        }
+        try {
+            val pixels = IntArray(rotated.width * rotated.height)
+            rotated.getPixels(pixels, 0, rotated.width, 0, 0, rotated.width, rotated.height)
+            val luminance = RGBLuminanceSource(rotated.width, rotated.height, pixels)
+            for (binarizer in listOf<(com.google.zxing.LuminanceSource) -> com.google.zxing.Binarizer>(
+                { HybridBinarizer(it) }, { GlobalHistogramBinarizer(it) }
+            )) {
+                val reader = MultiFormatReader().apply { setHints(hints) }
+                try {
+                    val binary = BinaryBitmap(binarizer(luminance))
+                    val decoded = try {
+                        GenericMultipleBarcodeReader(reader).decodeMultiple(binary, hints).mapNotNull { it.text }
+                    } catch (_: Exception) {
+                        try { listOf(reader.decodeWithState(binary).text) } catch (_: Exception) { emptyList() }
+                    }
+                    results.addAll(decoded.filter { it.isNotBlank() })
+                } finally { reader.reset() }
+                if (results.isNotEmpty()) break
+            }
+        } finally {
+            if (rotated !== sourceBitmap) rotated.recycle()
+        }
+        if (results.isNotEmpty()) break
+    }
+    return results.toList()
+}
+
+/** Reads provider content safely, bounds memory use, and retries at multiple decode sizes. */
+internal fun scanQrImage(context: Context, uri: Uri): List<String> {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: throw IllegalArgumentException("Could not open selected image.")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a supported image." }
+    val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (maxDimension / sample > 3000) sample *= 2
+    var last: List<String> = emptyList()
+    while (sample <= 16) {
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalArgumentException("Could not decode selected image.")
+        try {
+            last = decodeQrBitmap(bitmap)
+            if (last.isNotEmpty()) return last
+        } finally { bitmap.recycle() }
+        sample *= 2
+    }
+    return last
+}
 
 @Composable
 fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: () -> Unit, onOpen: () -> Unit) {
@@ -57,38 +128,30 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    val crop = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response ->
-        if (response.resultCode == android.app.Activity.RESULT_OK) {
-            val cropped = response.data?.let { UCrop.getOutput(it) }
-            if (cropped != null) {
-                checkingImage = true
-                scanCroppedImage(context, cropped) { values, error ->
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            checkingImage = true
+            Thread({
+                val values: List<String>
+                val error: String?
+                try {
+                    values = scanQrImage(context, uri)
+                    error = null
+                } catch (e: Exception) {
+                    values = emptyList()
+                    error = e.localizedMessage ?: "Could not scan selected image."
+                }
+                ContextCompat.getMainExecutor(context).execute {
                     checkingImage = false
                     if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                     else {
                         choices = values.distinct()
                         if (choices.size == 1) onResult(choices.first())
                         else if (choices.size > 1) chooseResult = true
-                        else Toast.makeText(context, if (fa) "در بخش برش‌خورده QR پیدا نشد." else "No QR code found in the cropped area.", Toast.LENGTH_LONG).show()
+                        else Toast.makeText(context, if (fa) "در تصویر انتخاب‌شده QR پیدا نشد." else "No QR code was found in the selected image.", Toast.LENGTH_LONG).show()
                     }
                 }
-            }
-        } else if (response.resultCode == UCrop.RESULT_ERROR) {
-            val error = response.data?.let { UCrop.getError(it) }
-            Toast.makeText(context, error?.localizedMessage ?: "Image crop failed", Toast.LENGTH_LONG).show()
-        }
-    }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            try {
-                val destinationFile = File(context.cacheDir, "qr-crop-" + System.currentTimeMillis() + ".jpg")
-                if (destinationFile.exists()) destinationFile.delete()
-                val destination = Uri.fromFile(destinationFile)
-                crop.launch(UCrop.of(uri, destination).withMaxResultSize(2400, 2400).withAspectRatio(1f, 1f).getIntent(context))
-            } catch (error: Exception) {
-                checkingImage = false
-                Toast.makeText(context, error.localizedMessage ?: "Could not open selected image.", Toast.LENGTH_LONG).show()
-            }
+            }, "qr-gallery-decoder").apply { isDaemon = true }.start()
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -108,11 +171,11 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                     Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text(if (fa) "اجازه دسترسی دوربین" else "Allow camera") }
                 }
             }
-            if (cameraError) Text(if (fa) "راه‌اندازی دوربین ناموفق بود." else "Could not start camera.", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+            if (cameraError) Text(if (fa) "راه‌اندازی دوربین ناموفق بود. مجوز و دسترسی دوربین را بررسی کن." else "Could not start camera. Check permission and camera availability.", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = !checkingImage, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
-            Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text(if (checkingImage) if (fa) "در حال بررسی..." else "Checking image..." else if (fa) "انتخاب تصویر از گالری و برش" else "Import from gallery & crop")
+            Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text(if (checkingImage) if (fa) "در حال بررسی..." else "Scanning..." else if (fa) "انتخاب تصویر از گالری" else "Choose image from gallery")
         }
         if (result.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
@@ -143,18 +206,13 @@ private fun LiveCameraPreview(modifier: Modifier, onDetected: (String) -> Unit, 
     val latestDetected by rememberUpdatedState(onDetected)
     val latestError by rememberUpdatedState(onError)
     val reader = remember {
-        MultiFormatReader().apply {
-            setHints(EnumMap<DecodeHintType, Any>(DecodeHintType::class.java).apply {
-                put(DecodeHintType.POSSIBLE_FORMATS, listOf(BarcodeFormat.QR_CODE))
-                put(DecodeHintType.TRY_HARDER, true)
-            })
-        }
+        MultiFormatReader().apply { setHints(qrHints()) }
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val controller = remember(context) {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            setEnabledUseCases(CameraController.PREVIEW or CameraController.IMAGE_ANALYSIS)
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
         }
     }
@@ -162,19 +220,11 @@ private fun LiveCameraPreview(modifier: Modifier, onDetected: (String) -> Unit, 
         controller.setImageAnalysisAnalyzer(executor) { proxy ->
             try {
                 val decoded = decodeCameraFrame(proxy, reader)
-                if (!decoded.isNullOrBlank()) {
-                    ContextCompat.getMainExecutor(context).execute { latestDetected(decoded) }
-                }
+                if (!decoded.isNullOrBlank()) ContextCompat.getMainExecutor(context).execute { latestDetected(decoded) }
             } catch (_: Exception) {
-            } finally {
-                proxy.close()
-            }
+            } finally { proxy.close() }
         }
-        try {
-            controller.bindToLifecycle(owner)
-        } catch (_: Exception) {
-            latestError()
-        }
+        try { controller.bindToLifecycle(owner) } catch (_: Exception) { latestError() }
         onDispose {
             controller.clearImageAnalysisAnalyzer()
             controller.unbind()
@@ -197,54 +247,20 @@ private fun decodeCameraFrame(proxy: androidx.camera.core.ImageProxy, reader: Mu
     val plane = proxy.planes.firstOrNull() ?: return null
     val buffer = plane.buffer.duplicate()
     val bytes = ByteArray(width * height)
+    val limit = buffer.limit()
     for (row in 0 until height) {
         val rowStart = row * plane.rowStride
         for (column in 0 until width) {
-            bytes[row * width + column] = buffer.get(rowStart + column * plane.pixelStride)
+            val index = rowStart + column * plane.pixelStride
+            if (index >= limit) return null
+            bytes[row * width + column] = buffer.get(index)
         }
     }
     var source: com.google.zxing.LuminanceSource =
         PlanarYUVLuminanceSource(bytes, width, height, 0, 0, width, height, false)
     val turns = ((360 - proxy.imageInfo.rotationDegrees) % 360) / 90
-    repeat(turns) {
-        if (source.isRotateSupported) source = source.rotateCounterClockwise()
-    }
-    return try {
-        reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
-    } catch (_: Exception) {
-        null
-    } finally {
-        reader.reset()
-    }
-}
-
-private fun scanCroppedImage(context: Context, uri: Uri, done: (List<String>, String?) -> Unit) {
-    Thread({
-        var bitmap: Bitmap? = null
-        var values = emptyList<String>()
-        var error: String? = null
-        try {
-            bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                ?: throw IllegalStateException("Could not open cropped image.")
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
-            val binary = BinaryBitmap(HybridBinarizer(source))
-            val hints = EnumMap<DecodeHintType, Any>(DecodeHintType::class.java).apply {
-                put(DecodeHintType.POSSIBLE_FORMATS, listOf(BarcodeFormat.QR_CODE))
-                put(DecodeHintType.TRY_HARDER, true)
-            }
-            val reader = MultiFormatReader().apply { setHints(hints) }
-            values = try {
-                GenericMultipleBarcodeReader(reader).decodeMultiple(binary, hints).mapNotNull { it.text }
-            } catch (_: Exception) {
-                try { listOf(reader.decodeWithState(binary).text) } catch (_: Exception) { emptyList() }
-            }
-        } catch (e: Exception) {
-            error = e.localizedMessage ?: "Could not scan image."
-        } finally {
-            bitmap?.recycle()
-        }
-        ContextCompat.getMainExecutor(context).execute { done(values, error) }
-    }, "qr-gallery-decoder").apply { isDaemon = true }.start()
+    repeat(turns) { if (source.isRotateSupported) source = source.rotateCounterClockwise() }
+    return try { reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text }
+    catch (_: Exception) { null }
+    finally { reader.reset() }
 }
