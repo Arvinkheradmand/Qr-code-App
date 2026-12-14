@@ -702,21 +702,26 @@ private fun copySelectedMedia(context: android.content.Context, uri: android.net
     val extension = name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8)
     val safeName = "qr_shared_${System.currentTimeMillis()}" + if (extension.isNotBlank()) ".$extension" else ".bin"
     val target = java.io.File(context.cacheDir, safeName)
-    val source = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Could not read the selected file.")
-    source.use { input ->
-        target.outputStream().use { output ->
-            val buffer = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                total += count
-                require(total <= 200L * 1024L * 1024L) { "Files larger than 200 MB are not supported by local sharing." }
-                output.write(buffer, 0, count)
+    try {
+        val source = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Could not read the selected file.")
+        source.use { input ->
+            target.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 200L * 1024L * 1024L) { "Files larger than 200 MB are not supported by local sharing." }
+                    output.write(buffer, 0, count)
+                }
             }
         }
+        return target
+    } catch (e: Exception) {
+        target.delete()
+        throw e
     }
-    return target
 }
 
 private fun loadLogoBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap? {
