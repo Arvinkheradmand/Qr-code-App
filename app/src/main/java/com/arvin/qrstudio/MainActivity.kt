@@ -37,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -185,6 +187,8 @@ private fun QRStudioApp() {
         }
     }
     val isFa = persian
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val responsiveHorizontalPadding = when { screenWidthDp < 360 -> 12.dp; screenWidthDp < 600 -> 16.dp; else -> 24.dp }
     fun label(en: String, fa: String) = if (isFa) fa else en
 
     CompositionLocalProvider(LocalLayoutDirection provides if (isFa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -227,23 +231,28 @@ private fun QRStudioApp() {
                                 page = key
                             },
                             icon = { Icon(icon, contentDescription = title) },
-                            label = { Text(title, maxLines = 1) }
+                            label = if (screenWidthDp >= 380) ({ Text(title, maxLines = 1) }) else null
                         )
                     }
                 }
             }
         ) { padding ->
+            Box(
+                Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)
+                Modifier.widthIn(max = 1120.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                            .background(primaryColor()), contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.QrCode2, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+                    Image(
+                        painter = painterResource(id = R.drawable.qr_studio_icon),
+                        contentDescription = "QR Studio",
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = inkColor())
@@ -392,6 +401,7 @@ private fun QRStudioApp() {
                     )
                 }
             }
+            }
         }
         }
     }
@@ -474,7 +484,8 @@ private fun CreateScreen(
     busy: Boolean, error: String, onGenerate: () -> Unit,
     onSave: () -> Unit, onShare: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Text(if (fa) "نوع کد" else "QR content type", color = inkColor(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -660,6 +671,7 @@ private fun CreateScreen(
         }
         Spacer(Modifier.height(8.dp))
         Text(if (fa) "توجه: اطلاعات فقط روی دستگاه پردازش می‌شود." else "Privacy: QR content is encoded locally on your device.", color = mutedColor(), style = MaterialTheme.typography.labelSmall)
+    }
     }
 }
 
