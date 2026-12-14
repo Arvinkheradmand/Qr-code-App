@@ -122,7 +122,7 @@ private fun QRStudioApp() {
     var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
     var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
-    var mediaLink by rememberSaveable { mutableStateOf("") }
+    var mediaLink by remember { mutableStateOf("") }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -233,7 +233,14 @@ private fun QRStudioApp() {
                         onHistory = { page = "History" }
                     )
                     "Create" -> CreateScreen(
-                        isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0 },
+                        isFa, kind, {
+                            if (it != kind) {
+                                mediaServer?.stop()
+                                mediaServer = null
+                                mediaLink = ""
+                            }
+                            kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
+                        },
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         logoBitmap = logoBitmap, logoScale = logoScale,
