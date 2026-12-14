@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -206,6 +208,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             granted = granted,
             cameraError = cameraError,
             onRequestPermission = { permission.launch(Manifest.permission.CAMERA) },
+            onDetected = { if (it != result) onResult(it) },
             onError = { cameraError = true },
             modifier = modifier
         )
@@ -334,12 +337,13 @@ private fun ScanCameraPanel(
     granted: Boolean,
     cameraError: Boolean,
     onRequestPermission: () -> Unit,
+    onDetected: (String) -> Unit,
     onError: () -> Unit,
     modifier: Modifier
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xFF17152B)), contentAlignment = Alignment.Center) {
         if (granted) {
-            LiveCameraPreview(Modifier.fillMaxSize(), {}, onError)
+            LiveCameraPreview(Modifier.fillMaxSize(), onDetected, onError)
             Box(Modifier.fillMaxWidth(0.78f).aspectRatio(1f).border(BorderStroke(3.dp, Color(0xFF31C7B0)), RoundedCornerShape(24.dp)))
             Text(if (fa) "کد را داخل کادر نگه دار" else "Keep the QR inside the frame", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp))
         } else {
