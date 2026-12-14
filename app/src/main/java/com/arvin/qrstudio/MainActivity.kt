@@ -597,7 +597,7 @@ private fun makeBitmap(data: String, foreground: Long, background: Long, styleNa
     val capacity = when (errorCorrection) { "L" -> 2700; "M" -> 2100; "Q" -> 1450; "H" -> 1000; else -> 2100 }
     require(data.toByteArray(Charsets.UTF_8).size <= capacity) { "This content exceeds the selected QR error-correction capacity. Split it into pages or choose a lower correction level." }
     val size = 640
-    val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, when(errorCorrection) { "L" -> 1; "M" -> 2; "Q" -> 3; "H" -> 4; else -> 2 }))
+    val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, QrErrorCorrection.zxingLevel(errorCorrection)))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
     return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt())
 }
