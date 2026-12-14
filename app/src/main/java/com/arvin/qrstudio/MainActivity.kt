@@ -437,7 +437,7 @@ private fun CreateScreen(
             Text(if (fa) "گرادیان رنگ" else "Gradient color", color = Ink)
         }
         if (gradientEnabled) OutlinedTextField(value = gradientHex, onValueChange = onGradientHex, label = { Text(if (fa) "رنگ دوم گرادیان (HEX)" else "Gradient end color (HEX)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        val contrastRatio = QrContrast.ratio(foreground.toInt(), background.toInt())
+        val contrastRatio = minOf(QrContrast.ratio(foreground.toInt(), background.toInt()), if (gradientEnabled) parseHexColor(gradientHex)?.let { QrContrast.ratio(it, background.toInt()) } ?: 0.0 else 21.0)
         if (contrastRatio < 4.5) {
             Text(
                 if (fa) "هشدار: کنتراست رنگ‌ها پایین است (${String.format(Locale.US, "%.2f", contrastRatio)}:1) و ممکن است اسکن QR دشوار شود."
@@ -501,8 +501,8 @@ private fun CreateScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onSave) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save") }
-                        Button(onClick = onShare) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share") }
+                        OutlinedButton(onClick = onSave, enabled = !busy) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save") }
+                        Button(onClick = onShare, enabled = !busy) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share") }
                     }
                 } else {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(100.dp))
