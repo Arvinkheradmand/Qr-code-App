@@ -96,6 +96,10 @@ private fun QRStudioApp() {
     var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
     var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
     var qrStyle by rememberSaveable { mutableStateOf("SQUARE") }
+    var foregroundHex by rememberSaveable { mutableStateOf("17152B") }
+    var backgroundHex by rememberSaveable { mutableStateOf("FFFFFF") }
+    var gradientHex by rememberSaveable { mutableStateOf("7158E8") }
+    var gradientEnabled by rememberSaveable { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var qrBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var pageIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -172,8 +176,11 @@ private fun QRStudioApp() {
                         isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0 },
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
-                        onPreset = { fg, bg -> foreground = fg; background = bg },
+                        onPreset = { fg, bg -> foreground = fg; background = bg; foregroundHex = String.format("%06X", fg.toInt() and 0xFFFFFF); backgroundHex = String.format("%06X", bg.toInt() and 0xFFFFFF) },
                         qrStyle = qrStyle, onQrStyle = { qrStyle = it },
+                        foregroundHex = foregroundHex, onForegroundHex = { foregroundHex = it; parseHexColor(it)?.let { color -> foreground = color.toLong() } },
+                        backgroundHex = backgroundHex, onBackgroundHex = { backgroundHex = it; parseHexColor(it)?.let { color -> background = color.toLong() } },
+                        gradientHex = gradientHex, onGradientHex = { gradientHex = it }, gradientEnabled = gradientEnabled, onGradientEnabled = { gradientEnabled = it },
                         exportFormat, { exportFormat = it }, exportResolution, { exportResolution = it },
                         jpegQuality, { jpegQuality = it },
                         bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
@@ -186,7 +193,7 @@ private fun QRStudioApp() {
                                 scope.launch {
                                     try {
                                         val pagePayloads = if (kind == "Text") splitTextPayload(data) else listOf(data)
-                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle) } }
+                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
                                         qrBitmaps = result
                                         pageIndex = 0
                                         bitmap = result.firstOrNull()
@@ -228,7 +235,7 @@ private fun QRStudioApp() {
                             scope.launch {
                                 try {
                                     val pages = splitTextPayload(entry.payload)
-                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle) } }
+                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {
                                     error = e.message ?: label("Could not restore this QR code.", "بازیابی کد ناموفق بود.")
@@ -309,6 +316,10 @@ private fun CreateScreen(
     third: String, onThird: (String) -> Unit,
     foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
+    foregroundHex: String, onForegroundHex: (String) -> Unit,
+    backgroundHex: String, onBackgroundHex: (String) -> Unit,
+    gradientHex: String, onGradientHex: (String) -> Unit,
+    gradientEnabled: Boolean, onGradientEnabled: (Boolean) -> Unit,
     exportFormat: String, onExportFormat: (String) -> Unit,
     exportResolution: Int, onExportResolution: (Int) -> Unit,
     jpegQuality: Int, onJpegQuality: (Int) -> Unit,
@@ -370,6 +381,17 @@ private fun CreateScreen(
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Text(if (fa) "رنگ‌های دلخواه (HEX)" else "Custom colors (HEX)", color = Ink, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = foregroundHex, onValueChange = onForegroundHex, label = { Text(if (fa) "رنگ QR" else "QR color") }, modifier = Modifier.weight(1f), singleLine = true)
+            OutlinedTextField(value = backgroundHex, onValueChange = onBackgroundHex, label = { Text(if (fa) "پس‌زمینه" else "Background") }, modifier = Modifier.weight(1f), singleLine = true)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = gradientEnabled, onCheckedChange = onGradientEnabled)
+            Text(if (fa) "گرادیان رنگ" else "Gradient color", color = Ink)
+        }
+        if (gradientEnabled) OutlinedTextField(value = gradientHex, onValueChange = onGradientHex, label = { Text(if (fa) "رنگ دوم گرادیان (HEX)" else "Gradient end color (HEX)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(18.dp))
         Text(if (fa) "سبک نقاط QR" else "QR module style", color = Ink, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -495,6 +517,13 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
     }
 }
 
+
+private fun parseHexColor(raw: String): Int? {
+    val value = raw.trim().removePrefix("#")
+    if (!value.matches(Regex("[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) return null
+    return try { android.graphics.Color.parseColor(if (value.length == 6) "#FF$value" else "#$value") } catch (_: Exception) { null }
+}
+
 private fun kindLabel(kind: String, fa: Boolean): String = if (!fa) kind else when (kind) {
     "Text" -> "متن"; "URL" -> "پیوند"; "Wi-Fi" -> "وای‌فای"; "Email" -> "ایمیل"
     "Phone" -> "تلفن"; "SMS" -> "پیامک"; "Contact" -> "مخاطب"; "Location" -> "موقعیت"
@@ -541,12 +570,12 @@ private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
     return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
 
-private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE"): Bitmap {
+private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", gradientEnd: Long? = null): Bitmap {
     require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
     val size = 640
     val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
-    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style)
+    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt())
 }
 
 
