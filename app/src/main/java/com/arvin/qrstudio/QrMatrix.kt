@@ -43,7 +43,9 @@ object QrMatrixRenderer {
         foreground: Int,
         background: Int,
         style: QrModuleStyle = QrModuleStyle.SQUARE,
-        gradientEnd: Int? = null
+        gradientEnd: Int? = null,
+        logo: Bitmap? = null,
+        logoScale: Float = 0.18f
     ): Bitmap {
         require(size in 128..8192)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -75,6 +77,23 @@ object QrMatrixRenderer {
                 QrModuleStyle.VERTICAL_BARS -> canvas.drawRect(left + cellW * .2f, top, left + cellW * .8f, top + cellH, paint)
                 QrModuleStyle.HORIZONTAL_BARS -> canvas.drawRect(left, top + cellH * .2f, left + cellW, top + cellH * .8f, paint)
             }
+        }
+        if (logo != null) {
+            require(logoScale in 0.14f..0.22f) { "Logo size must be between 14% and 22%." }
+            val tileSide = size * logoScale
+            val tileLeft = (size - tileSide) / 2f
+            val tileTop = (size - tileSide) / 2f
+            val tile = RectF(tileLeft, tileTop, tileLeft + tileSide, tileTop + tileSide)
+            val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.FILL }
+            canvas.drawRoundRect(tile, tileSide * 0.16f, tileSide * 0.16f, tilePaint)
+            tilePaint.color = 0xFFE7E5F0.toInt()
+            tilePaint.style = Paint.Style.STROKE
+            tilePaint.strokeWidth = maxOf(1f, size * 0.0015f)
+            canvas.drawRoundRect(tile, tileSide * 0.16f, tileSide * 0.16f, tilePaint)
+            val inset = tileSide * 0.12f
+            val logoRect = RectF(tileLeft + inset, tileTop + inset, tileLeft + tileSide - inset, tileTop + tileSide - inset)
+            val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(logo, null, logoRect, logoPaint)
         }
         paint.shader = null
         return bitmap

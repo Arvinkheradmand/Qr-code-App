@@ -12,7 +12,7 @@ import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 
 object QrDocumentExporter {
-    fun svg(matrix: QrMatrix, foreground: Int, background: Int, style: QrModuleStyle, gradientEnd: Int? = null): String {
+    fun svg(matrix: QrMatrix, foreground: Int, background: Int, style: QrModuleStyle, gradientEnd: Int? = null, logo: Bitmap? = null, logoScale: Float = 0.18f): String {
         val fg = String.format("#%06X", foreground and 0xFFFFFF)
         val bg = String.format("#%06X", background and 0xFFFFFF)
         val out = StringBuilder()
@@ -35,7 +35,21 @@ object QrDocumentExporter {
                 QrModuleStyle.HORIZONTAL_BARS -> out.append("<rect x=\"$x\" y=\"${y+.2}\" width=\"1\" height=\".6\"/>")
             }
         }
-        out.append("</g></svg>")
+        out.append("</g>")
+        if (logo != null) {
+            require(logoScale in 0.14f..0.22f) { "Logo size must be between 14% and 22%." }
+            val tileSide = matrix.width * logoScale
+            val left = (matrix.width - tileSide) / 2.0
+            val top = (matrix.height - tileSide) / 2.0
+            val inset = tileSide * 0.12
+            val encoded = ByteArrayOutputStream().also { stream ->
+                check(logo.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "Could not encode center logo." }
+            }.toByteArray()
+            val base64 = android.util.Base64.encodeToString(encoded, android.util.Base64.NO_WRAP)
+            out.append("<rect x=\"$left\" y=\"$top\" width=\"$tileSide\" height=\"$tileSide\" rx=\"${tileSide * 0.16}\" fill=\"#FFFFFF\" stroke=\"#E7E5F0\" stroke-width=\"0.04\"/>")
+            out.append("<image href=\"data:image/png;base64,$base64\" x=\"${left + inset}\" y=\"${top + inset}\" width=\"${tileSide - 2 * inset}\" height=\"${tileSide - 2 * inset}\" preserveAspectRatio=\"xMidYMid meet\"/>")
+        }
+        out.append("</svg>")
         return out.toString()
     }
 
