@@ -57,12 +57,16 @@ private val Canvas = Color(0xFFF5F4FC)
 private val Mint = Color(0xFF31C7B0)
 private val VazirmatnFamily = FontFamily(Font(R.font.vazirmatn_regular))
 private val Presets = listOf(
-    "Classic" to (0xFF17152B to 0xFFFFFFFF),
-    "Violet" to (0xFF7158E8 to 0xFFFFFFFF),
-    "Ocean" to (0xFF087EA4 to 0xFFFFFFFF),
-    "Forest" to (0xFF167A55 to 0xFFFFFFFF),
+    "Classic Black" to (0xFF17152B to 0xFFFFFFFF),
+    "Ocean Blue" to (0xFF087EA4 to 0xFFFFFFFF),
+    "Purple Dream" to (0xFF7158E8 to 0xFFFFFFFF),
     "Rose" to (0xFFC43D72 to 0xFFFFF7FA),
-    "Midnight" to (0xFF202A44 to 0xFFEAF0FF)
+    "Forest Green" to (0xFF167A55 to 0xFFFFFFFF),
+    "Midnight" to (0xFF202A44 to 0xFFEAF0FF),
+    "Sunset" to (0xFFE76F51 to 0xFFFFF4E8),
+    "Cyber Pink" to (0xFFD50087 to 0xFFFFF5FB),
+    "Golden" to (0xFF9A6B13 to 0xFFFFF9E8),
+    "Crimson" to (0xFFA4162A to 0xFFFFF4F4)
 )
 private val Kinds = listOf("Text", "URL", "Wi-Fi", "Email", "Phone", "SMS", "Contact", "Location")
 
