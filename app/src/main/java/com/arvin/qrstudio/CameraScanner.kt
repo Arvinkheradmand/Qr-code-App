@@ -220,7 +220,6 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                 setToolbarColor(android.graphics.Color.WHITE)
                 setToolbarWidgetColor(android.graphics.Color.BLACK)
                 setRootViewBackgroundColor(android.graphics.Color.BLACK)
-                setActiveWidgetColor(android.graphics.Color(0xFF7657E8.toInt()))
             }
             try {
                 val intent = UCrop.of(uri, destination).withOptions(options).getIntent(context)

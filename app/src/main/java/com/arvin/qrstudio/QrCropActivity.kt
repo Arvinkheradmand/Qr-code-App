@@ -6,7 +6,7 @@ import com.yalantis.ucrop.UCropActivity
 
 class QrCropActivity : UCropActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        WindowCompat.setDecorFitsSystemWindows(window, true)
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
     }
 }
