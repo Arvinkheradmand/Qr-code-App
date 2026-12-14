@@ -23,7 +23,7 @@ object QrMatrixRenderer {
             ((encoded[offset + 3].toInt() and 255) shl 24)
         val width = intAt(0)
         val height = intAt(4)
-        require(width in 21..177 && height in 21..177 && encoded.size == 8 + width * height) {
+        require(width == height && width in 29..185 && height in 29..185 && encoded.size == 8 + width * height) {
             "Native QR matrix dimensions are invalid."
         }
         return QrMatrix(width, height, encoded.copyOfRange(8, encoded.size))

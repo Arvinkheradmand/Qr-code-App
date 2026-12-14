@@ -6,9 +6,9 @@ import org.junit.Test
 
 class QrMatrixTest {
     @Test fun decodesDimensionsAndModuleBytes() {
-        val bytes = byteArrayOf(21, 0, 0, 0, 21, 0, 0, 0) + ByteArray(441).also { it[10] = 1 }
+        val bytes = byteArrayOf(29, 0, 0, 0, 29, 0, 0, 0) + ByteArray(841).also { it[150] = 1 }
         val matrix = QrMatrixRenderer.decode(bytes)
-        assertTrue(matrix[2, 0])
+        assertTrue(matrix[5, 5])
         assertFalse(matrix[0, 0])
     }
 
@@ -17,7 +17,7 @@ class QrMatrixTest {
             QrMatrixRenderer.decode(ByteArray(20))
             throw AssertionError("Expected invalid matrix to be rejected")
         } catch (_: IllegalArgumentException) { }
-        val invalidWidth = byteArrayOf(20, 0, 0, 0, 21, 0, 0, 0) + ByteArray(420)
+        val invalidWidth = byteArrayOf(28, 0, 0, 0, 29, 0, 0, 0) + ByteArray(812)
         try {
             QrMatrixRenderer.decode(invalidWidth)
             throw AssertionError("Expected invalid dimensions to be rejected")
