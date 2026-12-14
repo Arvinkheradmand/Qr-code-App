@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.arvin.qrstudio"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.arvin.qrstudio"
         minSdk = 21
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
@@ -49,5 +49,9 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.github.yalantis:ucrop:2.2.10")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
