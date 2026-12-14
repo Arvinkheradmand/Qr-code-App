@@ -51,9 +51,11 @@ jobs:
           profile: pixel_7
           disable-animations: true
           force-avd-creation: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 240
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 2
           script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
       - name: Verify APK exists and is non-empty
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk

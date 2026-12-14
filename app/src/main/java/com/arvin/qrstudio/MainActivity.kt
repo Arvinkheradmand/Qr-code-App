@@ -328,7 +328,8 @@ private fun QRStudioApp() {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val pagePayloads = if (kind == "Text") splitTextPayload(data, errorCorrection) else listOf(data)
+                                        val effectiveErrorCorrection = if (logoBitmap != null) "H" else errorCorrection
+                                        val pagePayloads = if (kind == "Text") splitTextPayload(data, effectiveErrorCorrection) else listOf(data)
                                         val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                         qrBitmaps = result
                                         pageIndex = 0
@@ -351,7 +352,7 @@ private fun QRStudioApp() {
                                             "SVG" -> {
                                                 val source = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoBitmap != null) "H" else errorCorrection).getOrNull(pageIndex) ?: payload else payload
                                                 val matrix = withContext(Dispatchers.Default) {
-                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(errorCorrection)))
+                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(if (logoBitmap != null) "H" else errorCorrection)))
                                                 }
                                                 val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                                 val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null, logoBitmap, logoScale)
@@ -401,7 +402,7 @@ private fun QRStudioApp() {
                             busy = true; error = ""
                             scope.launch {
                                 try {
-                                    val pages = splitTextPayload(entry.payload, errorCorrection)
+                                    val pages = splitTextPayload(entry.payload, if (logoBitmap != null) "H" else errorCorrection)
                                     val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {

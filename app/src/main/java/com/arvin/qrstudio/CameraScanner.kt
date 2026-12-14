@@ -107,7 +107,7 @@ internal fun scanQrImage(context: Context, uri: Uri): List<String> {
     var sample = 1
     while (maxDimension / sample > 3000) sample *= 2
     var last: List<String> = emptyList()
-    while (sample <= 16) {
+    repeat(5) {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -118,7 +118,7 @@ internal fun scanQrImage(context: Context, uri: Uri): List<String> {
             last = decodeQrBitmap(bitmap)
             if (last.isNotEmpty()) return last
         } finally { bitmap.recycle() }
-        sample *= 2
+        sample = (sample * 2).coerceAtMost(1 shl 20)
     }
     return last
 }
@@ -126,12 +126,15 @@ internal fun scanQrImage(context: Context, uri: Uri): List<String> {
 @Composable
 fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: () -> Unit, onOpen: () -> Unit) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var cameraError by remember { mutableStateOf(false) }
     var checkingImage by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+
     val scanSelectedImage: (Uri) -> Unit = { selectedUri ->
         checkingImage = true
         Thread({
@@ -140,11 +143,11 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             } catch (e: Exception) {
                 emptyList<String>() to (e.localizedMessage ?: "Could not scan selected image.")
             }
-            val values = outcome.first
-            val error = outcome.second
             ContextCompat.getMainExecutor(context).execute {
                 checkingImage = false
-                if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                val values = outcome.first
+                val scanError = outcome.second
+                if (scanError != null) Toast.makeText(context, scanError, Toast.LENGTH_LONG).show()
                 else {
                     choices = values.distinct()
                     if (choices.size == 1) onResult(choices.first())
@@ -154,17 +157,18 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             }
         }, "qr-gallery-decoder").apply { isDaemon = true }.start()
     }
+
     val cropper = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
         if (activityResult.resultCode == Activity.RESULT_OK) {
             val croppedUri = activityResult.data?.let { UCrop.getOutput(it) }
             if (croppedUri != null) scanSelectedImage(croppedUri)
             else Toast.makeText(context, if (fa) "خروجی برش تصویر در دسترس نیست." else "Could not read the cropped image.", Toast.LENGTH_LONG).show()
         } else if (activityResult.resultCode == UCrop.RESULT_ERROR) {
-            val error = activityResult.data?.let { UCrop.getError(it) }
-            Toast.makeText(context, error?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
+            val cropError = activityResult.data?.let { UCrop.getError(it) }
+            Toast.makeText(context, cropError?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
         }
-        // RESULT_CANCELED is intentional: the user can cancel cropping without starting a scan.
     }
+
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val destination = Uri.fromFile(File(context.cacheDir, "qr_crop_${UUID.randomUUID()}.jpg"))
@@ -183,49 +187,174 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             }
         }
     }
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (fa) "اسکن زنده QR" else "Live QR scanner", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(6.dp))
-        Text(if (fa) "کد را داخل کادر قرار بده؛ شناسایی بدون گرفتن عکس انجام می‌شود. در گالری می‌توانی محدودهٔ دلخواه را خودت برش بزنی." else "Align a code in the frame. For gallery images, choose the crop area yourself.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp)).background(Color(0xFF17152B)), contentAlignment = Alignment.Center) {
-            if (granted) {
-                LiveCameraPreview(Modifier.fillMaxSize(), { if (it != result) onResult(it) }, { cameraError = true })
-                Box(Modifier.size(260.dp).border(BorderStroke(3.dp, Color(0xFF31C7B0)), RoundedCornerShape(24.dp)))
-                Text(if (fa) "کد را داخل کادر نگه دار" else "Keep the QR inside the frame", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp))
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Icon(Icons.Filled.CameraAlt, null, tint = Color(0xFF31C7B0), modifier = Modifier.size(54.dp))
-                    Text(if (fa) "برای اسکن زنده، دسترسی دوربین لازم است." else "Camera permission is needed for live scanning.", color = Color.White)
-                    Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text(if (fa) "اجازه دسترسی دوربین" else "Allow camera") }
-                }
-            }
-            if (cameraError) Text(if (fa) "راه‌اندازی دوربین ناموفق بود. مجوز و دسترسی دوربین را بررسی کن." else "Could not start camera. Check permission and camera availability.", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+
+    val title: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (fa) "اسکن زنده QR" else "Live QR scanner", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                if (fa) "کد را داخل کادر قرار بده؛ شناسایی بدون گرفتن عکس انجام می‌شود. در گالری می‌توانی محدودهٔ دلخواه را خودت برش بزنی."
+                else "Align a code in the frame. For gallery images, choose the crop area yourself.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = !checkingImage, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
-            Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text(if (checkingImage) if (fa) "در حال بررسی..." else "Scanning..." else if (fa) "انتخاب تصویر از گالری" else "Choose image from gallery")
+    }
+
+    val camera: @Composable (Modifier) -> Unit = { modifier ->
+        ScanCameraPanel(
+            fa = fa,
+            granted = granted,
+            cameraError = cameraError,
+            onRequestPermission = { permission.launch(Manifest.permission.CAMERA) },
+            onError = { cameraError = true },
+            modifier = modifier
+        )
+    }
+
+    val galleryButton: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = { gallery.launch("image/*") },
+            enabled = !checkingImage,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Icon(Icons.Filled.PhotoLibrary, null)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (checkingImage) if (fa) "در حال بررسی تصویر..." else "Scanning image..."
+                else if (fa) "انتخاب تصویر از گالری و برش" else "Choose and crop gallery image",
+                maxLines = 2,
+                softWrap = true,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
+    }
+
+    val resultCard: @Composable () -> Unit = {
         if (result.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(if (fa) "نتیجه اسکن" else "Scan result", style = MaterialTheme.typography.titleMedium)
-                    Text(result, color = MaterialTheme.colorScheme.onSurface)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, null); Text(if (fa) "کپی" else "Copy") }
-                        if (result.startsWith("http://") || result.startsWith("https://")) Button(onClick = onOpen) { Icon(Icons.Filled.OpenInBrowser, null); Text(if (fa) "باز کردن" else "Open") }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(if (fa) "نتیجهٔ اسکن" else "Scan result", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    SelectionContainer {
+                        Text(
+                            result.chunked(30).joinToString("\u200B"),
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge,
+                            softWrap = true,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = onCopy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (fa) "کپی" else "Copy", maxLines = 2, softWrap = true)
+                        }
+                        if (result.startsWith("http://") || result.startsWith("https://")) {
+                            Button(
+                                onClick = onOpen,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Filled.OpenInBrowser, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (fa) "باز کردن" else "Open", maxLines = 2, softWrap = true)
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    if (landscape) {
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1.1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                title()
+                camera(Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 340.dp))
+                galleryButton()
+            }
+            Column(modifier = Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                resultCard()
+                if (result.isBlank()) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Text(
+                            if (fa) "پس از شناسایی کد، نتیجه در این بخش نمایش داده می‌شود."
+                            else "The decoded result will appear here.",
+                            modifier = Modifier.padding(18.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            title()
+            camera(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 390.dp))
+            galleryButton()
+            resultCard()
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
     if (chooseResult) AlertDialog(
         onDismissRequest = { chooseResult = false },
         title = { Text(if (fa) "کد موردنظر را انتخاب کن" else "Choose a QR code") },
-        text = { Column { choices.forEachIndexed { index, value -> TextButton(onClick = { onResult(value); chooseResult = false }, modifier = Modifier.fillMaxWidth()) { Text("${index + 1}. ${value.take(100)}") } } } },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                choices.forEachIndexed { index, value ->
+                    TextButton(onClick = { onResult(value); chooseResult = false }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${index + 1}. ${value.chunked(24).joinToString("\u200B")}", softWrap = true)
+                    }
+                }
+            }
+        },
         confirmButton = { TextButton(onClick = { chooseResult = false }) { Text(if (fa) "بستن" else "Close") } }
     )
+}
+
+@Composable
+private fun ScanCameraPanel(
+    fa: Boolean,
+    granted: Boolean,
+    cameraError: Boolean,
+    onRequestPermission: () -> Unit,
+    onError: () -> Unit,
+    modifier: Modifier
+) {
+    Box(modifier = modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xFF17152B)), contentAlignment = Alignment.Center) {
+        if (granted) {
+            LiveCameraPreview(Modifier.fillMaxSize(), {}, onError)
+            Box(Modifier.fillMaxWidth(0.78f).aspectRatio(1f).border(BorderStroke(3.dp, Color(0xFF31C7B0)), RoundedCornerShape(24.dp)))
+            Text(if (fa) "کد را داخل کادر نگه دار" else "Keep the QR inside the frame", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp))
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
+                Icon(Icons.Filled.CameraAlt, null, tint = Color(0xFF31C7B0), modifier = Modifier.size(48.dp))
+                Text(if (fa) "برای اسکن زنده، دسترسی دوربین لازم است." else "Camera permission is needed for live scanning.", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Button(onClick = onRequestPermission) {
+                    Text(if (fa) "اجازه دسترسی دوربین" else "Allow camera", maxLines = 2, softWrap = true)
+                }
+            }
+        }
+        if (cameraError) {
+            Text(if (fa) "راه‌اندازی دوربین ناموفق بود. مجوز و دسترسی دوربین را بررسی کن." else "Could not start camera. Check permission and camera availability.", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+        }
+    }
 }
 
 @Composable
