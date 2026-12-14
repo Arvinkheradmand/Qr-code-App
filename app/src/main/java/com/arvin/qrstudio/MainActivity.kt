@@ -525,7 +525,7 @@ private fun CreateScreen(
             "Wi-Fi" -> {
                 InputField(if (fa) "نام شبکه (SSID)" else "Network name (SSID)", input, onInput)
                 Text(if (fa) "نوع امنیت شبکه" else "Network security", color = inkColor(), fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("WPA", "WEP", "nopass").forEach { security ->
                         val title = when (security) {
                             "WPA" -> if (fa) "WPA / WPA2 / WPA3" else "WPA / WPA2 / WPA3"
@@ -562,7 +562,7 @@ private fun CreateScreen(
                 OutlinedButton(onClick = { onSelectMedia(kind) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(if (kind == "Image") Icons.Filled.Image else Icons.Filled.VideoLibrary, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (fa) "انتخاب فایل" else "Choose ${kind.lowercase()} file")
+                    Text(if (fa) "انتخاب فایل" else "Choose ${kind.lowercase()} file", maxLines = 2, softWrap = true)
                 }
                 if (mediaLink.isNotBlank() && input == mediaLink) {
                     Text(mediaLink, color = primaryColor(), style = MaterialTheme.typography.bodySmall)
@@ -614,14 +614,14 @@ private fun CreateScreen(
         }
         Spacer(Modifier.height(18.dp))
         Text(if (fa) "تصحیح خطا" else "Error correction", color = inkColor(), fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("L", "M", "Q", "H").forEach { level ->
                 FilterChip(selected = errorCorrection == level, enabled = logoBitmap == null || level == "H", onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
             }
         }
         Spacer(Modifier.height(12.dp))
         Text(if (fa) "لوگوی وسط QR" else "Center logo", color = inkColor(), fontWeight = FontWeight.Bold)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onLogoPick) {
                 Icon(Icons.Filled.AddPhotoAlternate, null)
                 Spacer(Modifier.width(6.dp))
@@ -648,7 +648,7 @@ private fun CreateScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(if (fa) "کیفیت و فرمت خروجی" else "Export format & quality", color = inkColor(), fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = exportFormat == "PNG", onClick = { onExportFormat("PNG") }, label = { Text("PNG") })
             FilterChip(selected = exportFormat == "JPG", onClick = { onExportFormat("JPG") }, label = { Text("JPG") })
             FilterChip(selected = exportFormat == "SVG", onClick = { onExportFormat("SVG") }, label = { Text("SVG") })
@@ -664,7 +664,7 @@ private fun CreateScreen(
         else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = mutedColor())
         Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code") }
+            else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code", maxLines = 2, softWrap = true) }
         }
         if (error.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
