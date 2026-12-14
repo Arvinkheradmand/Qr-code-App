@@ -212,38 +212,51 @@ private fun QRStudioApp() {
         onSurfaceVariant = Color(0xFF777493)
     )
     MaterialTheme(colorScheme = appColors, typography = Typography()) {
+        val destinations = listOf(
+            Triple("Home", Icons.Filled.Home, label("Home", "خانه")),
+            Triple("Create", Icons.Filled.QrCode2, label("Create", "ساخت")),
+            Triple("Scan", Icons.Filled.CenterFocusStrong, label("Scan", "اسکن")),
+            Triple("History", Icons.Filled.History, label("History", "تاریخچه")),
+            Triple("Settings", Icons.Filled.Settings, label("Settings", "تنظیمات"))
+        )
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(fontFamily = if (isFa) VazirmatnFamily else FontFamily.SansSerif)) {
         Scaffold(
             containerColor = canvasColor(),
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
-                    val destinations = listOf(
-                        Triple("Home", Icons.Filled.Home, label("Home", "خانه")),
-                        Triple("Create", Icons.Filled.QrCode2, label("Create", "ساخت")),
-                        Triple("Scan", Icons.Filled.CenterFocusStrong, label("Scan", "اسکن")),
-                        Triple("History", Icons.Filled.History, label("History", "تاریخچه")),
-                        Triple("Settings", Icons.Filled.Settings, label("Settings", "تنظیمات"))
-                    )
-                    destinations.forEach { (key, icon, title) ->
-                        NavigationBarItem(
-                            selected = page == key,
-                            onClick = {
-                                page = key
-                            },
-                            icon = { Icon(icon, contentDescription = title) },
-                            label = if (screenWidthDp >= 380) ({ Text(title, maxLines = 1) }) else null
-                        )
+                if (screenWidthDp < 840) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
+                        destinations.forEach { (key, icon, title) ->
+                            NavigationBarItem(
+                                selected = page == key,
+                                onClick = { page = key },
+                                icon = { Icon(icon, contentDescription = title) },
+                                label = if (screenWidthDp >= 380) ({ Text(title, maxLines = 1) }) else null
+                            )
+                        }
                     }
                 }
             }
         ) { padding ->
-            Box(
-                Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.TopCenter
-            ) {
-            Column(
-                Modifier.widthIn(max = 1120.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
-            ) {
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                if (screenWidthDp >= 840) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        destinations.forEach { (key, icon, title) ->
+                            NavigationRailItem(
+                                selected = page == key,
+                                onClick = { page = key },
+                                icon = { Icon(icon, contentDescription = title) },
+                                label = { Text(title, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                Column(
+                    Modifier.widthIn(max = 1120.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
+                ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -400,6 +413,7 @@ private fun QRStudioApp() {
                         }
                     )
                 }
+            }
             }
             }
         }
