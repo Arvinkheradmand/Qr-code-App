@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +53,8 @@ import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
 import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.util.EnumMap
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -102,11 +105,20 @@ internal fun decodeQrBitmap(sourceBitmap: Bitmap): List<String> {
 }
 
 /** Reads provider content safely, bounds memory use, and retries at multiple decode sizes. */
+private fun openImageInputStream(context: Context, uri: Uri): InputStream? {
+    return when (uri.scheme?.lowercase()) {
+        "file" -> uri.path?.let { path ->
+            val file = File(path)
+            if (file.isFile && file.canRead()) FileInputStream(file) else null
+        }
+        else -> context.contentResolver.openInputStream(uri)
+    }
+}
+
 internal fun scanQrImage(context: Context, uri: Uri): List<String> {
-    val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: throw IllegalArgumentException("Could not open selected image.")
+    openImageInputStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: throw IllegalArgumentException("Selected image could not be opened. Please choose it again.")
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a supported image." }
     val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
     var sample = 1
@@ -117,8 +129,8 @@ internal fun scanQrImage(context: Context, uri: Uri): List<String> {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw IllegalArgumentException("Could not decode selected image.")
+        val bitmap = openImageInputStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalArgumentException("Selected image could not be decoded. Please try another image.")
         try {
             last = decodeQrBitmap(bitmap)
             if (last.isNotEmpty()) return last
@@ -138,9 +150,10 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     var checkingImage by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
+    var pendingCropFile by remember { mutableStateOf<File?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
 
-    val scanSelectedImage: (Uri) -> Unit = { selectedUri ->
+    val scanSelectedImage: (Uri, File?) -> Unit = { selectedUri, temporaryFile ->
         checkingImage = true
         Thread({
             val outcome: Pair<List<String>, String?> = try {
@@ -148,6 +161,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             } catch (e: Exception) {
                 emptyList<String>() to (e.localizedMessage ?: "Could not scan selected image.")
             }
+            temporaryFile?.delete()
             ContextCompat.getMainExecutor(context).execute {
                 checkingImage = false
                 val values = outcome.first
@@ -166,17 +180,35 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     val cropper = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
         if (activityResult.resultCode == Activity.RESULT_OK) {
             val croppedUri = activityResult.data?.let { UCrop.getOutput(it) }
-            if (croppedUri != null) scanSelectedImage(croppedUri)
-            else Toast.makeText(context, if (fa) "خروجی برش تصویر در دسترس نیست." else "Could not read the cropped image.", Toast.LENGTH_LONG).show()
+            val temporaryFile = pendingCropFile
+            pendingCropFile = null
+            if (croppedUri != null) {
+                val outputFile = croppedUri.path?.let { File(it) } ?: temporaryFile
+                if (outputFile != null && (!outputFile.isFile || outputFile.length() <= 0L)) {
+                    outputFile.delete()
+                    Toast.makeText(context, if (fa) "فایل برش‌خورده ساخته نشد؛ دوباره امتحان کن." else "The cropped image was not created. Please try again.", Toast.LENGTH_LONG).show()
+                } else scanSelectedImage(croppedUri, outputFile)
+            } else {
+                temporaryFile?.delete()
+                Toast.makeText(context, if (fa) "خروجی برش تصویر در دسترس نیست." else "Could not read the cropped image.", Toast.LENGTH_LONG).show()
+            }
         } else if (activityResult.resultCode == UCrop.RESULT_ERROR) {
+            pendingCropFile?.delete()
+            pendingCropFile = null
             val cropError = activityResult.data?.let { UCrop.getError(it) }
             Toast.makeText(context, cropError?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
         }
     }
 
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val destination = Uri.fromFile(File(context.cacheDir, "qr_crop_${UUID.randomUUID()}.jpg"))
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) { }
+            val output = File(context.cacheDir, "qr_crop_${UUID.randomUUID()}.jpg")
+            pendingCropFile?.delete()
+            pendingCropFile = output
+            val destination = Uri.fromFile(output)
             val options = UCrop.Options().apply {
                 setFreeStyleCropEnabled(true)
                 setShowCropGrid(true)
@@ -184,10 +216,20 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                 setCompressionFormat(Bitmap.CompressFormat.JPEG)
                 setCompressionQuality(95)
                 setToolbarTitle(if (fa) "برش دلخواه تصویر" else "Crop image")
+                setStatusBarColor(android.graphics.Color.BLACK)
+                setToolbarColor(android.graphics.Color.WHITE)
+                setToolbarWidgetColor(android.graphics.Color.BLACK)
+                setRootViewBackgroundColor(android.graphics.Color.BLACK)
+                setActiveWidgetColor(android.graphics.Color(0xFF7657E8.toInt()))
             }
             try {
-                cropper.launch(UCrop.of(uri, destination).withOptions(options).getIntent(context))
+                val intent = UCrop.of(uri, destination).withOptions(options).getIntent(context)
+                    .setClass(context, QrCropActivity::class.java)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                cropper.launch(intent)
             } catch (e: Exception) {
+                output.delete()
+                pendingCropFile = null
                 Toast.makeText(context, e.localizedMessage ?: if (fa) "باز کردن ابزار برش ممکن نشد." else "Could not open image cropper.", Toast.LENGTH_LONG).show()
             }
         }
@@ -219,7 +261,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
 
     val galleryButton: @Composable () -> Unit = {
         OutlinedButton(
-            onClick = { gallery.launch("image/*") },
+            onClick = { gallery.launch(arrayOf("image/*")) },
             enabled = !checkingImage,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
