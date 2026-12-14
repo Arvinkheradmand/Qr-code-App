@@ -123,12 +123,16 @@ private fun QRStudioApp() {
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
     var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
     var mediaLink by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (kind == "Image" || kind == "Video") input = ""
+    }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 busy = true
+                var copied: java.io.File? = null
                 try {
-                    val copied = withContext(Dispatchers.IO) { copySelectedMedia(context, uri) }
+                    copied = withContext(Dispatchers.IO) { copySelectedMedia(context, uri) }
                     val server = LanFileServer(copied, copied.name)
                     val link = withContext(Dispatchers.IO) { server.start() }
                     mediaServer?.stop()
@@ -139,6 +143,7 @@ private fun QRStudioApp() {
                     qrBitmaps = emptyList()
                     error = ""
                 } catch (e: Exception) {
+                    copied?.delete()
                     Toast.makeText(context, e.localizedMessage ?: "Could not share selected file.", Toast.LENGTH_LONG).show()
                 } finally { busy = false }
             }
