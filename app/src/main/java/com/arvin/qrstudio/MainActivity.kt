@@ -500,7 +500,8 @@ private fun CreateScreen(
     onSave: () -> Unit, onShare: () -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = if (maxWidth >= 1200.dp) 1120.dp else if (maxWidth >= 840.dp) 980.dp else 920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    val availableWidth = maxWidth
+    Column(Modifier.widthIn(max = if (availableWidth >= 1200.dp) 1120.dp else if (availableWidth >= 840.dp) 980.dp else 920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Text(if (fa) "نوع کد" else "QR content type", color = inkColor(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -664,7 +665,7 @@ private fun CreateScreen(
                 Text(if (fa) "پیش‌نمایش" else "Live preview", fontWeight = FontWeight.Bold, color = inkColor())
                 Spacer(Modifier.height(12.dp))
                 if (bitmap != null) {
-                    Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(minOf(maxWidth * 0.62f, 300.dp)).background(Color.White))
+                    Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(minOf(availableWidth * 0.62f, 300.dp)).background(Color.White))
                     if (pageCount > 1) {
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
