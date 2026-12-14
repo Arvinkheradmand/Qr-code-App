@@ -121,6 +121,32 @@ private fun QRStudioApp() {
     var history by remember { mutableStateOf(loadHistory(prefs)) }
     var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
+    var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
+    var mediaLink by rememberSaveable { mutableStateOf("") }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                try {
+                    val copied = withContext(Dispatchers.IO) { copySelectedMedia(context, uri) }
+                    val server = LanFileServer(copied, copied.name)
+                    val link = withContext(Dispatchers.IO) { server.start() }
+                    mediaServer?.stop()
+                    mediaServer = server
+                    mediaLink = link
+                    input = link
+                    bitmap = null
+                    qrBitmaps = emptyList()
+                    error = ""
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.localizedMessage ?: "Could not share selected file.", Toast.LENGTH_LONG).show()
+                } finally { busy = false }
+            }
+        }
+    }
+    DisposableEffect(mediaServer) {
+        onDispose { mediaServer?.stop() }
+    }
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
@@ -214,6 +240,8 @@ private fun QRStudioApp() {
                         onLogoPick = { logoPicker.launch(arrayOf("image/*")) },
                         onLogoClear = { logoBitmap?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList(); prefs.edit().remove("logo_uri").apply() },
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
+                        onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
+                        mediaLink = mediaLink,
                         onPreset = { fg, bg -> foreground = fg; background = bg; foregroundHex = String.format("%06X", fg.toInt() and 0xFFFFFF); backgroundHex = String.format("%06X", bg.toInt() and 0xFFFFFF) },
                         qrStyle = qrStyle, onQrStyle = { qrStyle = it },
                         errorCorrection = errorCorrection, onErrorCorrection = { errorCorrection = it },
@@ -386,6 +414,7 @@ private fun CreateScreen(
     third: String, onThird: (String) -> Unit,
     foreground: Long, background: Long,
     logoBitmap: Bitmap?, logoScale: Float, onLogoPick: () -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
+    onSelectMedia: (String) -> Unit, mediaLink: String,
     onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
     errorCorrection: String, onErrorCorrection: (String) -> Unit,
