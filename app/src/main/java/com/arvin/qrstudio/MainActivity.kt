@@ -95,6 +95,7 @@ private fun QRStudioApp() {
     var third by rememberSaveable { mutableStateOf("") }
     var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
     var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
+    var qrStyle by rememberSaveable { mutableStateOf("SQUARE") }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var qrBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var pageIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -172,6 +173,7 @@ private fun QRStudioApp() {
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         onPreset = { fg, bg -> foreground = fg; background = bg },
+                        qrStyle = qrStyle, onQrStyle = { qrStyle = it },
                         exportFormat, { exportFormat = it }, exportResolution, { exportResolution = it },
                         jpegQuality, { jpegQuality = it },
                         bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
@@ -184,7 +186,7 @@ private fun QRStudioApp() {
                                 scope.launch {
                                     try {
                                         val pagePayloads = if (kind == "Text") splitTextPayload(data) else listOf(data)
-                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background) } }
+                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle) } }
                                         qrBitmaps = result
                                         pageIndex = 0
                                         bitmap = result.firstOrNull()
@@ -226,7 +228,7 @@ private fun QRStudioApp() {
                             scope.launch {
                                 try {
                                     val pages = splitTextPayload(entry.payload)
-                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background) } }
+                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {
                                     error = e.message ?: label("Could not restore this QR code.", "بازیابی کد ناموفق بود.")
@@ -306,6 +308,7 @@ private fun CreateScreen(
     input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
     third: String, onThird: (String) -> Unit,
     foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
+    qrStyle: String, onQrStyle: (String) -> Unit,
     exportFormat: String, onExportFormat: (String) -> Unit,
     exportResolution: Int, onExportResolution: (Int) -> Unit,
     jpegQuality: Int, onJpegQuality: (Int) -> Unit,
@@ -368,6 +371,14 @@ private fun CreateScreen(
             }
         }
         Spacer(Modifier.height(18.dp))
+        Text(if (fa) "سبک نقاط QR" else "QR module style", color = Ink, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(listOf("SQUARE", "GAPPED", "CIRCLE", "ROUNDED", "VERTICAL_BARS", "HORIZONTAL_BARS")) { style ->
+                val title = when (style) { "SQUARE" -> if (fa) "مربع" else "Square"; "GAPPED" -> if (fa) "فاصله‌دار" else "Gapped"; "CIRCLE" -> if (fa) "دایره" else "Circle"; "ROUNDED" -> if (fa) "گرد" else "Rounded"; "VERTICAL_BARS" -> if (fa) "خط عمودی" else "Vertical"; else -> if (fa) "خط افقی" else "Horizontal" }
+                FilterChip(selected = qrStyle == style, onClick = { onQrStyle(style) }, label = { Text(title) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(if (fa) "کیفیت و فرمت خروجی" else "Export format & quality", color = Ink, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = exportFormat == "PNG", onClick = { onExportFormat("PNG") }, label = { Text("PNG") })
@@ -530,11 +541,12 @@ private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
     return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
 
-private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap {
+private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE"): Bitmap {
     require(data.toByteArray(Charsets.UTF_8).size <= 2800) { "This content is too long for one QR code. Shorten it and try again." }
     val size = 640
     val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data))
-    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt())
+    val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
+    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style)
 }
 
 
