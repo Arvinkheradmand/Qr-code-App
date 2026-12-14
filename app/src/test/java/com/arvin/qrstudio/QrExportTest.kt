@@ -2,6 +2,7 @@ package com.arvin.qrstudio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QrExportTest {
@@ -16,7 +17,7 @@ class QrExportTest {
         val source = "سلام دنیا 🌍 فارسی و English"
         val chunks = Utf8QrChunker.split(source, 12)
         assertEquals(source, chunks.joinToString(""))
-        chunks.forEach { assert(chunks.isNotEmpty()); assert(it.toByteArray(Charsets.UTF_8).size <= 12) }
+        chunks.forEach { assertTrue(it.toByteArray(Charsets.UTF_8).size <= 12) }
     }
 
     @Test fun utf8ChunkerHandlesSupplementaryCharacters() {

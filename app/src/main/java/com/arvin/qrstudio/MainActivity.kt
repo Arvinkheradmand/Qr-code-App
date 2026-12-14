@@ -216,7 +216,7 @@ private fun QRStudioApp() {
                                             val source = if (qrBitmaps.size > 1) splitTextPayload(payload).getOrNull(pageIndex) ?: payload else payload
                                             val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source, when(errorCorrection) { "L" -> 1; "M" -> 2; "Q" -> 3; "H" -> 4; else -> 2 }))
                                             val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
-                                            val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style)
+                                            val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
                                             saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml")
                                         }
                                         "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(image), "pdf", "application/pdf")
@@ -407,6 +407,15 @@ private fun CreateScreen(
             Text(if (fa) "گرادیان رنگ" else "Gradient color", color = Ink)
         }
         if (gradientEnabled) OutlinedTextField(value = gradientHex, onValueChange = onGradientHex, label = { Text(if (fa) "رنگ دوم گرادیان (HEX)" else "Gradient end color (HEX)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        val contrastRatio = QrContrast.ratio(foreground.toInt(), background.toInt())
+        if (contrastRatio < 4.5) {
+            Text(
+                if (fa) "هشدار: کنتراست رنگ‌ها پایین است (${String.format(Locale.US, "%.2f", contrastRatio)}:1) و ممکن است اسکن QR دشوار شود."
+                else "Low contrast (${String.format(Locale.US, "%.2f", contrastRatio)}:1). Scanning may be unreliable.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         Spacer(Modifier.height(18.dp))
         Text(if (fa) "تصحیح خطا" else "Error correction", color = Ink, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

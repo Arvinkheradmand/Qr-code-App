@@ -12,14 +12,18 @@ import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 
 object QrDocumentExporter {
-    fun svg(matrix: QrMatrix, foreground: Int, background: Int, style: QrModuleStyle): String {
+    fun svg(matrix: QrMatrix, foreground: Int, background: Int, style: QrModuleStyle, gradientEnd: Int? = null): String {
         val fg = String.format("#%06X", foreground and 0xFFFFFF)
         val bg = String.format("#%06X", background and 0xFFFFFF)
         val out = StringBuilder()
         out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         out.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${matrix.width} ${matrix.height}\" shape-rendering=\"geometricPrecision\">")
         out.append("<rect width=\"100%\" height=\"100%\" fill=\"$bg\"/>")
-        out.append("<g fill=\"$fg\">")
+        if (gradientEnd != null) {
+            val end = String.format("#%06X", gradientEnd and 0xFFFFFF)
+            out.append("<defs><linearGradient id=\"qrGradient\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\"><stop offset=\"0%\" stop-color=\"$fg\"/><stop offset=\"100%\" stop-color=\"$end\"/></linearGradient></defs>")
+            out.append("<g fill=\"url(#qrGradient)\">")
+        } else out.append("<g fill=\"$fg\">")
         for (y in 0 until matrix.height) for (x in 0 until matrix.width) if (matrix[x,y]) {
             when(style) {
                 QrModuleStyle.SQUARE -> out.append("<rect x=\"$x\" y=\"$y\" width=\"1\" height=\"1\"/>")
