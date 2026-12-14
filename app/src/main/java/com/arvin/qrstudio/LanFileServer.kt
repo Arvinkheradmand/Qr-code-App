@@ -28,6 +28,7 @@ class LanFileServer(private val file: File, private val displayName: String) {
 
     fun start(): String {
         require(file.isFile && file.canRead()) { "The selected file is not readable." }
+        val address = findLanAddress()
         val socket = ServerSocket(0, 16, InetAddress.getByName("0.0.0.0"))
         server = socket
         running = true
@@ -41,7 +42,6 @@ class LanFileServer(private val file: File, private val displayName: String) {
                 }
             }
         }
-        val address = findLanAddress()
         val safeName = URLEncoder.encode(displayName, "UTF-8").replace("+", "%20")
         return "http://$address:${socket.localPort}/$token/$safeName"
     }
