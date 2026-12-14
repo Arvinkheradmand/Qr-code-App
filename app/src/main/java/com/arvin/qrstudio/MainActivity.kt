@@ -162,28 +162,38 @@ private fun QRStudioApp() {
     DisposableEffect(mediaServer) {
         onDispose { mediaServer?.stop() }
     }
-    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                val decoded = loadLogoBitmap(context, uri) ?: throw IllegalArgumentException("The selected image could not be decoded.")
-                logoBitmap?.recycle()
-                logoBitmap = decoded
-                bitmap = null
-                qrBitmaps = emptyList()
-                errorCorrection = "H"
-                prefs.edit().putString("logo_uri", uri.toString()).apply()
-            } catch (e: Exception) {
-                Toast.makeText(context, e.localizedMessage ?: "Could not load logo image.", Toast.LENGTH_LONG).show()
+            scope.launch {
+                try {
+                    val decoded = withContext(Dispatchers.IO) {
+                        loadLogoBitmap(context, uri)
+                            ?: throw IllegalArgumentException("The selected image could not be decoded.")
+                    }
+                    val saved = withContext(Dispatchers.IO) { saveLogoBitmap(context, decoded) }
+                    logoBitmap?.takeUnless { it.isRecycled }?.recycle()
+                    logoBitmap = decoded
+                    bitmap = null
+                    qrBitmaps = emptyList()
+                    errorCorrection = "H"
+                    prefs.edit().putBoolean("has_logo", saved).apply()
+                    error = ""
+                } catch (e: Exception) {
+                    error = e.localizedMessage ?: "Could not load logo image."
+                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
     LaunchedEffect(Unit) {
-        prefs.getString("logo_uri", null)?.let { saved ->
+        if (prefs.getBoolean("has_logo", false)) {
             try {
-                logoBitmap = loadLogoBitmap(context, android.net.Uri.parse(saved))
+                logoBitmap = withContext(Dispatchers.IO) { loadSavedLogoBitmap(context) }
                 if (logoBitmap != null) errorCorrection = "H"
-            } catch (_: Exception) { prefs.edit().remove("logo_uri").apply() }
+                else prefs.edit().remove("has_logo").apply()
+            } catch (_: Exception) {
+                prefs.edit().remove("has_logo").apply()
+            }
         }
     }
     val isFa = persian
@@ -295,8 +305,8 @@ private fun QRStudioApp() {
                         fourth, { fourth = it; bitmap = null; qrBitmaps = emptyList() }, fifth, { fifth = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         logoBitmap = logoBitmap, logoScale = logoScale,
-                        onLogoPick = { logoPicker.launch(arrayOf("image/*")) },
-                        onLogoClear = { logoBitmap?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList(); prefs.edit().remove("logo_uri").apply() },
+                        onLogoPick = { logoPicker.launch("image/*") },
+                        onLogoClear = { logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList(); context.deleteFile("qr_center_logo.png"); prefs.edit().remove("has_logo").apply() },
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
                         mediaLink = mediaLink,
@@ -766,6 +776,8 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
             Column(Modifier.padding(18.dp)) {
                 Text("QR Studio", fontWeight = FontWeight.Bold)
                 Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = mutedColor())
+                Spacer(Modifier.height(6.dp))
+                Text(if (fa) "سازنده: آروین خردمند" else "Developer: Arvin Kheradmand", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Text(if (fa) "ساخت QR روی دستگاه انجام می‌شود. فایل‌های انتخابی فقط از طریق شبکه محلی و تا زمان باز بودن برنامه در دسترس هستند." else "QR codes are generated on-device. Selected media is served only over your local network while the app remains open.", color = mutedColor())
             }
@@ -808,9 +820,38 @@ private fun loadLogoBitmap(context: android.content.Context, uri: android.net.Ur
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 512) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+        inMutable = false
+    }
     return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?.takeUnless { it.isRecycled }
+}
+
+private fun saveLogoBitmap(context: android.content.Context, bitmap: Bitmap): Boolean {
+    context.openFileOutput("qr_center_logo.png", android.content.Context.MODE_PRIVATE).use { output ->
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+            throw IllegalStateException("Could not save the selected logo.")
+        }
+        output.flush()
+    }
+    return true
+}
+
+private fun loadSavedLogoBitmap(context: android.content.Context): Bitmap? {
+    val file = java.io.File(context.filesDir, "qr_center_logo.png")
+    if (!file.isFile || file.length() <= 0L) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) sample *= 2
+    return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    })
 }
 
 private fun parseHexColor(raw: String): Int? {
