@@ -99,6 +99,9 @@ private fun QRStudioApp() {
     var pageIndex by rememberSaveable { mutableIntStateOf(0) }
     var payload by rememberSaveable { mutableStateOf("") }
     var scanResult by rememberSaveable { mutableStateOf("") }
+    var exportFormat by rememberSaveable { mutableStateOf("PNG") }
+    var exportResolution by rememberSaveable { mutableIntStateOf(2048) }
+    var jpegQuality by rememberSaveable { mutableIntStateOf(95) }
     var error by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadHistory(prefs)) }
@@ -168,6 +171,8 @@ private fun QRStudioApp() {
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         onPreset = { fg, bg -> foreground = fg; background = bg },
+                        exportFormat, { exportFormat = it }, exportResolution, { exportResolution = it },
+                        jpegQuality, { jpegQuality = it },
                         bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
                         onGenerate = {
                             val data = makePayload(kind, input, second, third)
@@ -193,7 +198,11 @@ private fun QRStudioApp() {
                         },
                         onSave = {
                             bitmap?.let { image ->
-                                try { saveToGallery(context, image); Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show() }
+                                try {
+                                    val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
+                                    saveExportToGallery(context, image, settings)
+                                    Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show()
+                                }
                                 catch (e: Exception) { Toast.makeText(context, e.message ?: "Save failed", Toast.LENGTH_LONG).show() }
                             }
                         },
@@ -296,6 +305,9 @@ private fun CreateScreen(
     input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
     third: String, onThird: (String) -> Unit,
     foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
+    exportFormat: String, onExportFormat: (String) -> Unit,
+    exportResolution: Int, onExportResolution: (Int) -> Unit,
+    jpegQuality: Int, onJpegQuality: (Int) -> Unit,
     bitmap: Bitmap?, pageIndex: Int, pageCount: Int, onPage: (Int) -> Unit,
     busy: Boolean, error: String, onGenerate: () -> Unit,
     onSave: () -> Unit, onShare: () -> Unit
@@ -355,6 +367,17 @@ private fun CreateScreen(
             }
         }
         Spacer(Modifier.height(18.dp))
+        Text(if (fa) "کیفیت و فرمت خروجی" else "Export format & quality", color = Ink, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = exportFormat == "PNG", onClick = { onExportFormat("PNG") }, label = { Text("PNG") })
+            FilterChip(selected = exportFormat == "JPG", onClick = { onExportFormat("JPG") }, label = { Text("JPG") })
+        }
+        Text(if (fa) "وضوح: $exportResolution × $exportResolution پیکسل" else "Resolution: $exportResolution × $exportResolution px", color = Muted)
+        Slider(value = exportResolution.toFloat(), onValueChange = { onExportResolution(it.toInt()) }, valueRange = 512f..8192f, steps = 14)
+        if (exportFormat == "JPG") {
+            Text(if (fa) "کیفیت JPG: $jpegQuality از ۱۰۰" else "JPEG quality: $jpegQuality / 100", color = Muted)
+            Slider(value = jpegQuality.toFloat(), onValueChange = { onJpegQuality(it.toInt().coerceIn(1, 100)) }, valueRange = 1f..100f)
+        } else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = Muted)
         Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code") }
@@ -513,6 +536,28 @@ private fun makeBitmap(data: String, foreground: Long, background: Long): Bitmap
     require(matrix.size == size * size) { "QR engine returned an invalid image." }
     val pixels = IntArray(matrix.size) { i -> if (matrix[i].toInt() != 0) foreground.toInt() else background.toInt() }
     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, size, 0, 0, size, size) }
+}
+
+
+private fun saveExportToGallery(context: android.content.Context, bitmap: Bitmap, settings: QrExportSettings) {
+    val bytes = QrExporter.encode(bitmap, settings)
+    val png = settings.format == QrImageFormat.PNG
+    val ext = if (png) "png" else "jpg"
+    val mime = if (png) "image/png" else "image/jpeg"
+    val name = "QRStudio_" + System.currentTimeMillis() + "." + ext
+    if (Build.VERSION.SDK_INT < 29) {
+        val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
+        java.io.File(dir, name).writeBytes(bytes)
+        return
+    }
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, name)
+        put(MediaStore.Images.Media.MIME_TYPE, mime)
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
+    }
+    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("Could not create gallery file.")
+    try { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IllegalStateException("Could not open gallery file.") }
+    catch (e: Exception) { context.contentResolver.delete(uri, null, null); throw e }
 }
 
 private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
