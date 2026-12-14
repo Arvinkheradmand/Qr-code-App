@@ -354,7 +354,18 @@ private fun CreateScreen(
         when (kind) {
             "Wi-Fi" -> {
                 InputField(if (fa) "نام شبکه (SSID)" else "Network name (SSID)", input, onInput)
-                InputField(if (fa) "رمز عبور" else "Password", second, onSecond)
+                Text(if (fa) "نوع امنیت شبکه" else "Network security", color = Ink, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("WPA", "WEP", "nopass").forEach { security ->
+                        val title = when (security) {
+                            "WPA" -> if (fa) "WPA / WPA2 / WPA3" else "WPA / WPA2 / WPA3"
+                            "WEP" -> "WEP"
+                            else -> if (fa) "بدون رمز" else "Open"
+                        }
+                        FilterChip(selected = (third.ifBlank { "WPA" }) == security, onClick = { onThird(security) }, label = { Text(title) })
+                    }
+                }
+                if (third != "nopass") InputField(if (fa) "رمز عبور شبکه" else "Network password", second, onSecond)
             }
             "Email" -> {
                 InputField(if (fa) "آدرس ایمیل" else "Email address", input, onInput)
@@ -565,20 +576,8 @@ private fun kindLabel(kind: String, fa: Boolean): String = if (!fa) kind else wh
 }
 
 private fun escapeWifi(value: String) = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
-private fun makePayload(kind: String, a: String, b: String, c: String): String {
-    val first = a.trim()
-    return when (kind) {
-        "Text" -> first
-        "URL" -> if (first.isBlank()) "" else if (first.startsWith("http://") || first.startsWith("https://")) first else "https://$first"
-        "Wi-Fi" -> if (first.isBlank()) "" else "WIFI:T:WPA;S:${escapeWifi(first)};P:${escapeWifi(b)};;"
-        "Email" -> if (first.isBlank()) "" else "mailto:$first" + if (b.isNotBlank() || c.isNotBlank()) "?subject=${android.net.Uri.encode(b)}&body=${android.net.Uri.encode(c)}" else ""
-        "Phone" -> if (first.isBlank()) "" else "tel:$first"
-        "SMS" -> if (first.isBlank()) "" else "SMSTO:$first:$b"
-        "Contact" -> if (first.isBlank()) "" else "BEGIN:VCARD\nVERSION:3.0\nFN:$first\nTEL:$b\nEMAIL:$c\nEND:VCARD"
-        "Location" -> if (first.toDoubleOrNull() == null || b.toDoubleOrNull() == null) "" else "geo:$first,$b"
-        else -> first
-    }
-}
+private fun makePayload(kind: String, a: String, b: String, c: String): String =
+    QrPayloadBuilder.build(kind, a, b, c)
 
 private fun splitTextPayload(text: String, maxBytes: Int = 1800): List<String> {
     if (text.toByteArray(Charsets.UTF_8).size <= 2800) return listOf(text)
