@@ -219,7 +219,7 @@ private fun QRStudioApp() {
                                             val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
                                             saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml")
                                         }
-                                        "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(image), "pdf", "application/pdf")
+                                        "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(if (qrBitmaps.isNotEmpty()) qrBitmaps else listOf(image)), "pdf", "application/pdf")
                                         else -> {
                                             val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
                                             saveExportToGallery(context, image, settings)

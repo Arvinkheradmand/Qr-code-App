@@ -29,6 +29,14 @@ object QrMatrixRenderer {
         return QrMatrix(width, height, encoded.copyOfRange(8, encoded.size))
     }
 
+    /** Keep the three finder-pattern areas square so decorative styles do not distort detection. */
+    fun isFinderPatternZone(x: Int, y: Int, width: Int, height: Int): Boolean {
+        val left = x in 3..11 && y in 3..11
+        val right = x in (width - 12)..(width - 4) && y in 3..11
+        val bottom = x in 3..11 && y in (height - 12)..(height - 4)
+        return left || right || bottom
+    }
+
     fun render(
         matrix: QrMatrix,
         size: Int,
@@ -52,7 +60,8 @@ object QrMatrixRenderer {
             if (!matrix[x, y]) continue
             val left = x * cellW
             val top = y * cellH
-            when (style) {
+            val effectiveStyle = if (isFinderPatternZone(x, y, matrix.width, matrix.height)) QrModuleStyle.SQUARE else style
+            when (effectiveStyle) {
                 QrModuleStyle.SQUARE -> canvas.drawRect(left, top, left + cellW + .3f, top + cellH + .3f, paint)
                 QrModuleStyle.GAPPED -> {
                     val insetX = cellW * .13f; val insetY = cellH * .13f

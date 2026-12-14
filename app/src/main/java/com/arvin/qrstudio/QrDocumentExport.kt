@@ -25,7 +25,8 @@ object QrDocumentExporter {
             out.append("<g fill=\"url(#qrGradient)\">")
         } else out.append("<g fill=\"$fg\">")
         for (y in 0 until matrix.height) for (x in 0 until matrix.width) if (matrix[x,y]) {
-            when(style) {
+            val effectiveStyle = if (QrMatrixRenderer.isFinderPatternZone(x, y, matrix.width, matrix.height)) QrModuleStyle.SQUARE else style
+            when(effectiveStyle) {
                 QrModuleStyle.SQUARE -> out.append("<rect x=\"$x\" y=\"$y\" width=\"1\" height=\"1\"/>")
                 QrModuleStyle.GAPPED -> out.append("<rect x=\"${x+.13}\" y=\"${y+.13}\" width=\".74\" height=\".74\"/>")
                 QrModuleStyle.CIRCLE -> out.append("<circle cx=\"${x+.5}\" cy=\"${y+.5}\" r=\".43\"/>")
@@ -38,20 +39,29 @@ object QrDocumentExporter {
         return out.toString()
     }
 
-    fun pdf(bitmap: Bitmap): ByteArray {
+    fun pdf(bitmap: Bitmap): ByteArray = pdf(listOf(bitmap))
+
+    /** Creates one printable page per generated QR code, suitable for long-text batches. */
+    fun pdf(bitmaps: List<Bitmap>): ByteArray {
+        require(bitmaps.isNotEmpty()) { "At least one QR image is required." }
         val document = PdfDocument()
         try {
-            val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
-            page.canvas.drawColor(android.graphics.Color.WHITE)
-            val side = 520f
-            val left = (595f-side)/2f
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-            page.canvas.drawBitmap(bitmap, null, RectF(left, 120f, left+side, 120f+side), paint)
-            document.finishPage(page)
+            bitmaps.forEachIndexed { index, bitmap ->
+                val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
+                page.canvas.drawColor(android.graphics.Color.WHITE)
+                val side = 520f
+                val left = (595f - side) / 2f
+                val top = 120f
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+                page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + side, top + side), paint)
+                document.finishPage(page)
+            }
             val stream = ByteArrayOutputStream()
             document.writeTo(stream)
             return stream.toByteArray()
-        } finally { document.close() }
+        } finally {
+            document.close()
+        }
     }
 }
 
