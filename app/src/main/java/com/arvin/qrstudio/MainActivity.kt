@@ -3,11 +3,14 @@ package com.arvin.qrstudio
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -116,6 +119,30 @@ private fun QRStudioApp() {
     var error by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadHistory(prefs)) }
+    var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val decoded = loadLogoBitmap(context, uri) ?: throw IllegalArgumentException("The selected image could not be decoded.")
+                logoBitmap?.recycle()
+                logoBitmap = decoded
+                errorCorrection = "H"
+                prefs.edit().putString("logo_uri", uri.toString()).apply()
+            } catch (e: Exception) {
+                Toast.makeText(context, e.localizedMessage ?: "Could not load logo image.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        prefs.getString("logo_uri", null)?.let { saved ->
+            try {
+                logoBitmap = loadLogoBitmap(context, android.net.Uri.parse(saved))
+                if (logoBitmap != null) errorCorrection = "H"
+            } catch (_: Exception) { prefs.edit().remove("logo_uri").apply() }
+        }
+    }
     val scope = rememberCoroutineScope()
     val isFa = persian
     fun label(en: String, fa: String) = if (isFa) fa else en
@@ -181,6 +208,10 @@ private fun QRStudioApp() {
                         isFa, kind, { kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0 },
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
+                        logoBitmap = logoBitmap, logoScale = logoScale,
+                        onLogoPick = { logoPicker.launch(arrayOf("image/*")) },
+                        onLogoClear = { logoBitmap?.recycle(); logoBitmap = null; prefs.edit().remove("logo_uri").apply() },
+                        onLogoScale = { logoScale = it },
                         onPreset = { fg, bg -> foreground = fg; background = bg; foregroundHex = String.format("%06X", fg.toInt() and 0xFFFFFF); backgroundHex = String.format("%06X", bg.toInt() and 0xFFFFFF) },
                         qrStyle = qrStyle, onQrStyle = { qrStyle = it },
                         errorCorrection = errorCorrection, onErrorCorrection = { errorCorrection = it },
@@ -199,7 +230,7 @@ private fun QRStudioApp() {
                                 scope.launch {
                                     try {
                                         val pagePayloads = if (kind == "Text") splitTextPayload(data, errorCorrection) else listOf(data)
-                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
+                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                         qrBitmaps = result
                                         pageIndex = 0
                                         bitmap = result.firstOrNull()
@@ -219,12 +250,12 @@ private fun QRStudioApp() {
                                     try {
                                         when (exportFormat) {
                                             "SVG" -> {
-                                                val source = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection).getOrNull(pageIndex) ?: payload else payload
+                                                val source = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoBitmap != null) "H" else errorCorrection).getOrNull(pageIndex) ?: payload else payload
                                                 val matrix = withContext(Dispatchers.Default) {
                                                     QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(errorCorrection)))
                                                 }
                                                 val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
-                                                val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
+                                                val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null, logoBitmap, logoScale)
                                                 withContext(Dispatchers.IO) { saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml") }
                                             }
                                             "PDF" -> {
@@ -232,11 +263,11 @@ private fun QRStudioApp() {
                                                 withContext(Dispatchers.IO) { saveQrDocument(context, pdf, "pdf", "application/pdf") }
                                             }
                                             else -> {
-                                                val pages = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection) else listOf(payload)
+                                                val pages = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoBitmap != null) "H" else errorCorrection) else listOf(payload)
                                                 val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
                                                 withContext(Dispatchers.IO) {
                                                     val images = pages.asSequence().map { pageData ->
-                                                        makeBitmap(pageData, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, exportResolution)
+                                                        makeBitmap(pageData, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, exportResolution, logoBitmap, logoScale)
                                                     }
                                                     saveExportToGallery(context, images, settings, pages.size)
                                                 }
@@ -272,7 +303,7 @@ private fun QRStudioApp() {
                             scope.launch {
                                 try {
                                     val pages = splitTextPayload(entry.payload, errorCorrection)
-                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null) } }
+                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {
                                     error = e.message ?: label("Could not restore this QR code.", "بازیابی کد ناموفق بود.")
@@ -351,7 +382,9 @@ private fun CreateScreen(
     fa: Boolean, kind: String, onKind: (String) -> Unit,
     input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
     third: String, onThird: (String) -> Unit,
-    foreground: Long, background: Long, onPreset: (Long, Long) -> Unit,
+    foreground: Long, background: Long,
+    logoBitmap: Bitmap?, logoScale: Float, onLogoPick: () -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
+    onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
     errorCorrection: String, onErrorCorrection: (String) -> Unit,
     foregroundHex: String, onForegroundHex: (String) -> Unit,
@@ -454,8 +487,28 @@ private fun CreateScreen(
         Text(if (fa) "تصحیح خطا" else "Error correction", color = Ink, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("L", "M", "Q", "H").forEach { level ->
-                FilterChip(selected = errorCorrection == level, onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
+                FilterChip(selected = errorCorrection == level, enabled = logoBitmap == null || level == "H", onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(if (fa) "لوگوی وسط QR" else "Center logo", color = Ink, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onLogoPick) {
+                Icon(Icons.Filled.AddPhotoAlternate, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (fa) "انتخاب تصویر لوگو" else "Choose logo image")
+            }
+            if (logoBitmap != null) TextButton(onClick = onLogoClear) { Text(if (fa) "حذف" else "Remove") }
+        }
+        if (logoBitmap != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(logoBitmap.asImageBitmap(), null, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(if (fa) "اندازه لوگو: ${(logoScale * 100).toInt()}٪" else "Logo size: ${(logoScale * 100).toInt()}%", color = Muted)
+                    Slider(value = logoScale, onValueChange = onLogoScale, valueRange = 0.14f..0.22f)
+                }
+            }
+            Text(if (fa) "برای حفظ قابلیت اسکن، سطح تصحیح خطا روی H تنظیم شده است." else "Error correction is locked to H while a center logo is active.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         Text(if (fa) "سبک نقاط QR" else "QR module style", color = Ink, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -586,6 +639,16 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit) {
 }
 
 
+private fun loadLogoBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 512) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+}
+
 private fun parseHexColor(raw: String): Int? {
     val value = raw.trim().removePrefix("#")
     if (!value.matches(Regex("[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) return null
@@ -616,13 +679,13 @@ private fun splitTextPayload(text: String, errorCorrection: String = "M"): List<
     val total = chunks.size
     return chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }
 }
-private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", errorCorrection: String = "M", gradientEnd: Long? = null, size: Int = 640): Bitmap {
+private fun makeBitmap(data: String, foreground: Long, background: Long, styleName: String = "SQUARE", errorCorrection: String = "M", gradientEnd: Long? = null, size: Int = 640, logo: Bitmap? = null, logoScale: Float = 0.18f): Bitmap {
     val capacity = when (errorCorrection) { "L" -> 2700; "M" -> 2100; "Q" -> 1450; "H" -> 1000; else -> 2100 }
     require(data.toByteArray(Charsets.UTF_8).size <= capacity) { "This content exceeds the selected QR error-correction capacity. Split it into pages or choose a lower correction level." }
     require(size in 128..8192) { "Output resolution must be between 128 and 8192 pixels." }
     val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, QrErrorCorrection.zxingLevel(errorCorrection)))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
-    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt())
+    return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt(), logo, logoScale)
 }
 
 
