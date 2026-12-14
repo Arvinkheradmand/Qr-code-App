@@ -1,6 +1,7 @@
 package com.arvin.qrstudio
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -45,8 +46,11 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
+import java.io.File
 import java.util.EnumMap
+import java.util.UUID
 import java.util.concurrent.Executors
+import com.yalantis.ucrop.UCrop
 
 private fun qrHints(): EnumMap<DecodeHintType, Any> =
     EnumMap<DecodeHintType, Any>(DecodeHintType::class.java).apply {
@@ -128,36 +132,61 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val scanSelectedImage: (Uri) -> Unit = { selectedUri ->
+        checkingImage = true
+        Thread({
+            val outcome: Pair<List<String>, String?> = try {
+                scanQrImage(context, selectedUri) to null
+            } catch (e: Exception) {
+                emptyList<String>() to (e.localizedMessage ?: "Could not scan selected image.")
+            }
+            val values = outcome.first
+            val error = outcome.second
+            ContextCompat.getMainExecutor(context).execute {
+                checkingImage = false
+                if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                else {
+                    choices = values.distinct()
+                    if (choices.size == 1) onResult(choices.first())
+                    else if (choices.size > 1) chooseResult = true
+                    else Toast.makeText(context, if (fa) "در محدودهٔ برش‌خورده QR پیدا نشد." else "No QR code was found in the cropped area.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "qr-gallery-decoder").apply { isDaemon = true }.start()
+    }
+    val cropper = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val croppedUri = activityResult.data?.let { UCrop.getOutput(it) }
+            if (croppedUri != null) scanSelectedImage(croppedUri)
+            else Toast.makeText(context, if (fa) "خروجی برش تصویر در دسترس نیست." else "Could not read the cropped image.", Toast.LENGTH_LONG).show()
+        } else if (activityResult.resultCode == UCrop.RESULT_ERROR) {
+            val error = activityResult.data?.let { UCrop.getError(it) }
+            Toast.makeText(context, error?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
+        }
+        // RESULT_CANCELED is intentional: the user can cancel cropping without starting a scan.
+    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            checkingImage = true
-            Thread({
-                val values: List<String>
-                val error: String?
-                try {
-                    values = scanQrImage(context, uri)
-                    error = null
-                } catch (e: Exception) {
-                    values = emptyList()
-                    error = e.localizedMessage ?: "Could not scan selected image."
-                }
-                ContextCompat.getMainExecutor(context).execute {
-                    checkingImage = false
-                    if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                    else {
-                        choices = values.distinct()
-                        if (choices.size == 1) onResult(choices.first())
-                        else if (choices.size > 1) chooseResult = true
-                        else Toast.makeText(context, if (fa) "در تصویر انتخاب‌شده QR پیدا نشد." else "No QR code was found in the selected image.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }, "qr-gallery-decoder").apply { isDaemon = true }.start()
+            val destination = Uri.fromFile(File(context.cacheDir, "qr_crop_${UUID.randomUUID()}.jpg"))
+            val options = UCrop.Options().apply {
+                setFreeStyleCropEnabled(true)
+                setShowCropGrid(true)
+                setShowCropFrame(true)
+                setCompressionFormat(Bitmap.CompressFormat.JPEG)
+                setCompressionQuality(95)
+                setToolbarTitle(if (fa) "برش دلخواه تصویر" else "Crop image")
+            }
+            try {
+                cropper.launch(UCrop.of(uri, destination).withOptions(options).getIntent(context))
+            } catch (e: Exception) {
+                Toast.makeText(context, e.localizedMessage ?: if (fa) "باز کردن ابزار برش ممکن نشد." else "Could not open image cropper.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (fa) "اسکن زنده QR" else "Live QR scanner", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
-        Text(if (fa) "کد را داخل کادر قرار بده؛ شناسایی بدون گرفتن عکس انجام می‌شود." else "Align a code in the frame. It is detected without taking a photo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (fa) "کد را داخل کادر قرار بده؛ شناسایی بدون گرفتن عکس انجام می‌شود. در گالری می‌توانی محدودهٔ دلخواه را خودت برش بزنی." else "Align a code in the frame. For gallery images, choose the crop area yourself.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp)).background(Color(0xFF17152B)), contentAlignment = Alignment.Center) {
             if (granted) {
@@ -212,7 +241,7 @@ private fun LiveCameraPreview(modifier: Modifier, onDetected: (String) -> Unit, 
     val controller = remember(context) {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            setEnabledUseCases(CameraController.PREVIEW or CameraController.IMAGE_ANALYSIS)
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
         }
     }
