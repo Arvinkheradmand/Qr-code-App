@@ -21,6 +21,12 @@ class QrPayloadBuilderTest {
         assertTrue(QrPayloadBuilder.build("Location", "35.7", "181", "").isEmpty())
     }
 
+    @Test fun vcardIncludesOrganizationAndWebsite() {
+        val value = QrPayloadBuilder.build("Contact", "A User", "123", "a@example.com", "Example Org", "https://example.com")
+        assertTrue(value.contains("ORG:Example Org"))
+        assertTrue(value.contains("URL:https://example.com"))
+    }
+
     @Test fun vcardEscapesContactFieldsAndOmitsEmptyOptionalLines() {
         val value = QrPayloadBuilder.build("Contact", "A;B", "", "a@example.com")
         assertTrue(value.contains("FN:A\\;B"))
