@@ -57,7 +57,7 @@ Java_com_arvin_qrstudio_NativeQr_encode(JNIEnv* env, jobject, jstring input, jin
 
 extern "C"
 JNIEXPORT jbyteArray JNICALL
-Java_com_arvin_qrstudio_NativeQr_encodeModules(JNIEnv* env, jobject, jstring input) {
+Java_com_arvin_qrstudio_NativeQr_encodeModules(JNIEnv* env, jobject, jstring input, jint errorCorrection) {
     if (input == nullptr) {
         jclass error = env->FindClass("java/lang/IllegalArgumentException");
         env->ThrowNew(error, "QR input is null");
@@ -82,7 +82,7 @@ Java_com_arvin_qrstudio_NativeQr_encodeModules(JNIEnv* env, jobject, jstring inp
     env->ReleaseStringChars(input, chars);
     try {
         ZXing::MultiFormatWriter writer(ZXing::BarcodeFormat::QRCode);
-        writer.setMargin(4).setEccLevel(2);
+        writer.setMargin(4).setEccLevel(errorCorrection);
         ZXing::BitMatrix matrix = writer.encode(payload, 1, 1);
         const int width = matrix.width();
         const int height = matrix.height();
