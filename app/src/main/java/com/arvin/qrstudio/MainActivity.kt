@@ -222,7 +222,7 @@ private fun QRStudioApp() {
                                         "PDF" -> saveQrDocument(context, QrDocumentExporter.pdf(if (qrBitmaps.isNotEmpty()) qrBitmaps else listOf(image)), "pdf", "application/pdf")
                                         else -> {
                                             val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
-                                            saveExportToGallery(context, image, settings)
+                                            saveExportToGallery(context, if (qrBitmaps.isNotEmpty()) qrBitmaps else listOf(image), settings)
                                         }
                                     }
                                     Toast.makeText(context, label("Saved", "ذخیره شد"), Toast.LENGTH_SHORT).show()
@@ -232,8 +232,12 @@ private fun QRStudioApp() {
                         },
                         onShare = {
                             bitmap?.let { image ->
-                                try { shareBitmap(context, image) }
-                                catch (_: Exception) { Toast.makeText(context, label("Sharing failed", "اشتراک‌گذاری ناموفق بود"), Toast.LENGTH_SHORT).show() }
+                                try {
+                                    if (qrBitmaps.size > 1) sharePdf(context, QrDocumentExporter.pdf(qrBitmaps))
+                                    else shareBitmap(context, image)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, label("Sharing failed", "اشتراک‌گذاری ناموفق بود"), Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     )
@@ -603,27 +607,36 @@ private fun makeBitmap(data: String, foreground: Long, background: Long, styleNa
 }
 
 
-private fun saveExportToGallery(context: android.content.Context, bitmap: Bitmap, settings: QrExportSettings) {
-    val bytes = QrExporter.encode(bitmap, settings)
-    val png = settings.format == QrImageFormat.PNG
-    val ext = if (png) "png" else "jpg"
-    val mime = if (png) "image/png" else "image/jpeg"
-    val name = "QRStudio_" + System.currentTimeMillis() + "." + ext
-    if (Build.VERSION.SDK_INT < 29) {
-        val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
-        java.io.File(dir, name).writeBytes(bytes)
-        return
+private fun saveExportToGallery(context: android.content.Context, bitmaps: List<Bitmap>, settings: QrExportSettings) {
+    require(bitmaps.isNotEmpty()) { "No QR pages to export." }
+    bitmaps.forEachIndexed { index, bitmap ->
+        val bytes = QrExporter.encode(bitmap, settings)
+        val png = settings.format == QrImageFormat.PNG
+        val ext = if (png) "png" else "jpg"
+        val mime = if (png) "image/png" else "image/jpeg"
+        val suffix = if (bitmaps.size > 1) "_${(index + 1).toString().padStart(2, '0')}" else ""
+        val name = "QRStudio_${System.currentTimeMillis()}$suffix.$ext"
+        if (Build.VERSION.SDK_INT < 29) {
+            val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: context.filesDir
+            java.io.File(dir, name).writeBytes(bytes)
+        } else {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create gallery file.")
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("Could not open gallery file.")
+            } catch (e: Exception) {
+                context.contentResolver.delete(uri, null, null)
+                throw e
+            }
+        }
     }
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, name)
-        put(MediaStore.Images.Media.MIME_TYPE, mime)
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QR Studio")
-    }
-    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("Could not create gallery file.")
-    try { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IllegalStateException("Could not open gallery file.") }
-    catch (e: Exception) { context.contentResolver.delete(uri, null, null); throw e }
 }
-
 private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
     val name = "QRStudio_${System.currentTimeMillis()}.png"
     if (Build.VERSION.SDK_INT < 29) {
@@ -649,6 +662,18 @@ private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
         context.contentResolver.delete(uri, null, null)
         throw e
     }
+}
+
+private fun sharePdf(context: android.content.Context, bytes: ByteArray) {
+    val file = java.io.File(context.cacheDir, "qr_studio_batch.pdf")
+    file.writeBytes(bytes)
+    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share QR pages"))
 }
 
 private fun shareBitmap(context: android.content.Context, bitmap: Bitmap) {
