@@ -214,7 +214,7 @@ private fun QRStudioApp() {
                                     when (exportFormat) {
                                         "SVG" -> {
                                             val source = if (qrBitmaps.size > 1) splitTextPayload(payload, errorCorrection).getOrNull(pageIndex) ?: payload else payload
-                                            val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source, when(errorCorrection) { "L" -> 1; "M" -> 2; "Q" -> 3; "H" -> 4; else -> 2 }))
+                                            val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(errorCorrection)))
                                             val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                             val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null)
                                             saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml")

@@ -35,7 +35,7 @@ Java_com_arvin_qrstudio_NativeQr_encode(JNIEnv* env, jobject, jstring input, jin
 
     try {
         ZXing::MultiFormatWriter writer(ZXing::BarcodeFormat::QRCode);
-        writer.setMargin(4).setEccLevel(2);
+        writer.setMargin(4).setEccLevel(4);
         ZXing::BitMatrix matrix = writer.encode(payload, size, size);
         const int width = matrix.width();
         const int height = matrix.height();
