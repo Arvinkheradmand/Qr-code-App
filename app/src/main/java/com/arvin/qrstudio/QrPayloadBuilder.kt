@@ -39,7 +39,7 @@ object QrPayloadBuilder {
                 append("FN:${escapeVCard(first)}\r\n")
                 if (b.isNotBlank()) append("TEL:${escapeVCard(b)}\r\n")
                 if (c.isNotBlank()) append("EMAIL:${escapeVCard(c)}\r\n")
-                if (d.isNotBlank()) append("ORG:${escapeVCard(d)}\\r\\n")
+                if (d.isNotBlank()) append("ORG:${escapeVCard(d)}\r\n")
                 if (e.isNotBlank()) append("URL:${escapeVCard(e)}\\r\\n")
                 append("END:VCARD")
             }
