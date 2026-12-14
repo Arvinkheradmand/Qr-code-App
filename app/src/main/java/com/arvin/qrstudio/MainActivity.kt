@@ -121,6 +121,7 @@ private fun QRStudioApp() {
     var history by remember { mutableStateOf(loadHistory(prefs)) }
     var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
+    val scope = rememberCoroutineScope()
     var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
     var mediaLink by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -177,7 +178,6 @@ private fun QRStudioApp() {
             } catch (_: Exception) { prefs.edit().remove("logo_uri").apply() }
         }
     }
-    val scope = rememberCoroutineScope()
     val isFa = persian
     fun label(en: String, fa: String) = if (isFa) fa else en
 
