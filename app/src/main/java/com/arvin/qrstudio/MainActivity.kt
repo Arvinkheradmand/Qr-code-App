@@ -422,14 +422,14 @@ private fun HomeScreen(
             QuickCard(Modifier.weight(1f), Icons.Filled.History, if (fa) "تاریخچه" else "History ($count)", onHistory)
         }
         Spacer(Modifier.height(20.dp))
-        Text(if (fa) "آخرین کد ساخته‌شده" else "Latest QR preview", fontWeight = FontWeight.Bold, color = Ink)
+        Text(if (fa) "آخرین کد ساخته‌شده" else "Latest QR preview", fontWeight = FontWeight.Bold, color = inkColor())
         Spacer(Modifier.height(10.dp))
-        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                 if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(190.dp))
                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(68.dp))
-                    Text(if (fa) "هنوز کدی نساخته‌ای" else "Your QR preview will appear here", color = Muted)
+                    Text(if (fa) "هنوز کدی نساخته‌ای" else "Your QR preview will appear here", color = mutedColor())
                 }
             }
         }
@@ -438,11 +438,11 @@ private fun HomeScreen(
 
 @Composable
 private fun QuickCard(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Icon(icon, null, tint = primaryColor(), modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(12.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(title, fontWeight = FontWeight.SemiBold, color = inkColor())
         }
     }
 }
@@ -470,7 +470,7 @@ private fun CreateScreen(
     onSave: () -> Unit, onShare: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Text(if (fa) "نوع کد" else "QR content type", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "نوع کد" else "QR content type", color = inkColor(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Kinds) { item ->
@@ -481,7 +481,7 @@ private fun CreateScreen(
         when (kind) {
             "Wi-Fi" -> {
                 InputField(if (fa) "نام شبکه (SSID)" else "Network name (SSID)", input, onInput)
-                Text(if (fa) "نوع امنیت شبکه" else "Network security", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(if (fa) "نوع امنیت شبکه" else "Network security", color = inkColor(), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("WPA", "WEP", "nopass").forEach { security ->
                         val title = when (security) {
@@ -513,15 +513,15 @@ private fun CreateScreen(
                 InputField(if (fa) "طول جغرافیایی" else "Longitude", second, onSecond)
             }
             "Image", "Video" -> {
-                Text(if (fa) "فایل فقط روی شبکه محلی و بدون بارگذاری اینترنتی به اشتراک گذاشته می‌شود." else "The file is shared on your local network only. It is not uploaded to the internet.", color = Muted)
+                Text(if (fa) "فایل فقط روی شبکه محلی و بدون بارگذاری اینترنتی به اشتراک گذاشته می‌شود." else "The file is shared on your local network only. It is not uploaded to the internet.", color = mutedColor())
                 OutlinedButton(onClick = { onSelectMedia(kind) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(if (kind == "Image") Icons.Filled.Image else Icons.Filled.VideoLibrary, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (fa) "انتخاب فایل" else "Choose ${kind.lowercase()} file")
                 }
                 if (mediaLink.isNotBlank() && input == mediaLink) {
-                    Text(mediaLink, color = Violet, style = MaterialTheme.typography.bodySmall)
-                    Text(if (fa) "هر دو دستگاه باید به یک شبکه متصل باشند و QR Studio باز بماند." else "Keep QR Studio open and connect both devices to the same Wi-Fi network.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(mediaLink, color = primaryColor(), style = MaterialTheme.typography.bodySmall)
+                    Text(if (fa) "هر دو دستگاه باید به یک شبکه متصل باشند و QR Studio باز بماند." else "Keep QR Studio open and connect both devices to the same Wi-Fi network.", color = mutedColor(), style = MaterialTheme.typography.bodySmall)
                 }
             }
             else -> InputField(when (kind) {
@@ -531,7 +531,7 @@ private fun CreateScreen(
             }, input, onInput, true)
         }
         Spacer(Modifier.height(16.dp))
-        Text(if (fa) "رنگ‌بندی" else "Color theme", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "رنگ‌بندی" else "Color theme", color = inkColor(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Presets) { preset ->
@@ -542,19 +542,19 @@ private fun CreateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(Color(preset.second.first)).border(3.dp, Color(preset.second.second), CircleShape))
-                    Text(preset.first, style = MaterialTheme.typography.labelSmall, color = Muted)
+                    Text(preset.first, style = MaterialTheme.typography.labelSmall, color = mutedColor())
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text(if (fa) "رنگ‌های دلخواه (HEX)" else "Custom colors (HEX)", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "رنگ‌های دلخواه (HEX)" else "Custom colors (HEX)", color = inkColor(), fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = foregroundHex, onValueChange = onForegroundHex, label = { Text(if (fa) "رنگ QR" else "QR color") }, modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(value = backgroundHex, onValueChange = onBackgroundHex, label = { Text(if (fa) "پس‌زمینه" else "Background") }, modifier = Modifier.weight(1f), singleLine = true)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = gradientEnabled, onCheckedChange = onGradientEnabled)
-            Text(if (fa) "گرادیان رنگ" else "Gradient color", color = Ink)
+            Text(if (fa) "گرادیان رنگ" else "Gradient color", color = inkColor())
         }
         if (gradientEnabled) OutlinedTextField(value = gradientHex, onValueChange = onGradientHex, label = { Text(if (fa) "رنگ دوم گرادیان (HEX)" else "Gradient end color (HEX)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         val contrastRatio = minOf(QrContrast.ratio(foreground.toInt(), background.toInt()), if (gradientEnabled) parseHexColor(gradientHex)?.let { QrContrast.ratio(it, background.toInt()) } ?: 0.0 else 21.0)
@@ -567,14 +567,14 @@ private fun CreateScreen(
             )
         }
         Spacer(Modifier.height(18.dp))
-        Text(if (fa) "تصحیح خطا" else "Error correction", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "تصحیح خطا" else "Error correction", color = inkColor(), fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("L", "M", "Q", "H").forEach { level ->
                 FilterChip(selected = errorCorrection == level, enabled = logoBitmap == null || level == "H", onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text(if (fa) "لوگوی وسط QR" else "Center logo", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "لوگوی وسط QR" else "Center logo", color = inkColor(), fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onLogoPick) {
                 Icon(Icons.Filled.AddPhotoAlternate, null)
@@ -587,13 +587,13 @@ private fun CreateScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Image(logoBitmap.asImageBitmap(), null, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
                 Column(Modifier.weight(1f)) {
-                    Text(if (fa) "اندازه لوگو: ${(logoScale * 100).toInt()}٪" else "Logo size: ${(logoScale * 100).toInt()}%", color = Muted)
+                    Text(if (fa) "اندازه لوگو: ${(logoScale * 100).toInt()}٪" else "Logo size: ${(logoScale * 100).toInt()}%", color = mutedColor())
                     Slider(value = logoScale, onValueChange = onLogoScale, valueRange = 0.14f..0.22f)
                 }
             }
-            Text(if (fa) "برای حفظ قابلیت اسکن، سطح تصحیح خطا روی H تنظیم شده است." else "Error correction is locked to H while a center logo is active.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "برای حفظ قابلیت اسکن، سطح تصحیح خطا روی H تنظیم شده است." else "Error correction is locked to H while a center logo is active.", color = mutedColor(), style = MaterialTheme.typography.bodySmall)
         }
-        Text(if (fa) "سبک نقاط QR" else "QR module style", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "سبک نقاط QR" else "QR module style", color = inkColor(), fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(listOf("SQUARE", "GAPPED", "CIRCLE", "ROUNDED", "VERTICAL_BARS", "HORIZONTAL_BARS")) { style ->
                 val title = when (style) { "SQUARE" -> if (fa) "مربع" else "Square"; "GAPPED" -> if (fa) "فاصله‌دار" else "Gapped"; "CIRCLE" -> if (fa) "دایره" else "Circle"; "ROUNDED" -> if (fa) "گرد" else "Rounded"; "VERTICAL_BARS" -> if (fa) "خط عمودی" else "Vertical"; else -> if (fa) "خط افقی" else "Horizontal" }
@@ -601,21 +601,21 @@ private fun CreateScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text(if (fa) "کیفیت و فرمت خروجی" else "Export format & quality", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (fa) "کیفیت و فرمت خروجی" else "Export format & quality", color = inkColor(), fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = exportFormat == "PNG", onClick = { onExportFormat("PNG") }, label = { Text("PNG") })
             FilterChip(selected = exportFormat == "JPG", onClick = { onExportFormat("JPG") }, label = { Text("JPG") })
             FilterChip(selected = exportFormat == "SVG", onClick = { onExportFormat("SVG") }, label = { Text("SVG") })
             FilterChip(selected = exportFormat == "PDF", onClick = { onExportFormat("PDF") }, label = { Text("PDF") })
         }
-        Text(if (fa) "وضوح: $exportResolution × $exportResolution پیکسل" else "Resolution: $exportResolution × $exportResolution px", color = Muted)
+        Text(if (fa) "وضوح: $exportResolution × $exportResolution پیکسل" else "Resolution: $exportResolution × $exportResolution px", color = mutedColor())
         Slider(value = exportResolution.toFloat(), onValueChange = { onExportResolution(it.toInt()) }, valueRange = 512f..8192f, steps = 14)
         if (exportFormat == "JPG") {
-            Text(if (fa) "کیفیت JPG: $jpegQuality از ۱۰۰" else "JPEG quality: $jpegQuality / 100", color = Muted)
+            Text(if (fa) "کیفیت JPG: $jpegQuality از ۱۰۰" else "JPEG quality: $jpegQuality / 100", color = mutedColor())
             Slider(value = jpegQuality.toFloat(), onValueChange = { onJpegQuality(it.toInt().coerceIn(1, 100)) }, valueRange = 1f..100f)
-        } else if (exportFormat == "SVG") Text(if (fa) "خروجی برداری و مقیاس‌پذیر" else "Scalable vector export", color = Muted)
-        else if (exportFormat == "PDF") Text(if (fa) "خروجی سند PDF" else "PDF document export", color = Muted)
-        else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = Muted)
+        } else if (exportFormat == "SVG") Text(if (fa) "خروجی برداری و مقیاس‌پذیر" else "Scalable vector export", color = mutedColor())
+        else if (exportFormat == "PDF") Text(if (fa) "خروجی سند PDF" else "PDF document export", color = mutedColor())
+        else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = mutedColor())
         Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code") }
@@ -625,9 +625,9 @@ private fun CreateScreen(
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(18.dp))
-        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (fa) "پیش‌نمایش" else "Live preview", fontWeight = FontWeight.Bold, color = Ink)
+                Text(if (fa) "پیش‌نمایش" else "Live preview", fontWeight = FontWeight.Bold, color = inkColor())
                 Spacer(Modifier.height(12.dp))
                 if (bitmap != null) {
                     Image(bitmap.asImageBitmap(), null, modifier = Modifier.size(220.dp).background(Color.White))
@@ -635,7 +635,7 @@ private fun CreateScreen(
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconButton(onClick = { onPage((pageIndex - 1).coerceAtLeast(0)) }, enabled = pageIndex > 0) { Icon(Icons.Filled.ChevronLeft, if (fa) "قبلی" else "Previous") }
-                            Text(if (fa) "صفحه ${pageIndex + 1} از $pageCount" else "Page ${pageIndex + 1} of $pageCount", color = Muted)
+                            Text(if (fa) "صفحه ${pageIndex + 1} از $pageCount" else "Page ${pageIndex + 1} of $pageCount", color = mutedColor())
                             IconButton(onClick = { onPage((pageIndex + 1).coerceAtMost(pageCount - 1)) }, enabled = pageIndex < pageCount - 1) { Icon(Icons.Filled.ChevronRight, if (fa) "بعدی" else "Next") }
                         }
                     }
@@ -646,12 +646,12 @@ private fun CreateScreen(
                     }
                 } else {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(100.dp))
-                    Text(if (fa) "پس از ساخت، کد اینجا نمایش داده می‌شود" else "Your generated QR code appears here", color = Muted)
+                    Text(if (fa) "پس از ساخت، کد اینجا نمایش داده می‌شود" else "Your generated QR code appears here", color = mutedColor())
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(if (fa) "توجه: اطلاعات فقط روی دستگاه پردازش می‌شود." else "Privacy: QR content is encoded locally on your device.", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text(if (fa) "توجه: اطلاعات فقط روی دستگاه پردازش می‌شود." else "Privacy: QR content is encoded locally on your device.", color = mutedColor(), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -674,18 +674,18 @@ private fun HistoryScreen(fa: Boolean, entries: List<HistoryEntry>, onSelect: (H
         }
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (fa) "هنوز تاریخچه‌ای وجود ندارد." else "No generated QR codes yet.", color = Muted)
+                Text(if (fa) "هنوز تاریخچه‌ای وجود ندارد." else "No generated QR codes yet.", color = mutedColor())
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(entries) { entry ->
-                Card(Modifier.fillMaxWidth().clickable { onSelect(entry) }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(Modifier.fillMaxWidth().clickable { onSelect(entry) }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.QrCode2, null, tint = Violet, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Filled.QrCode2, null, tint = primaryColor(), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(kindLabel(entry.kind, fa), fontWeight = FontWeight.Bold)
-                            Text(entry.payload, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            Text(SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.getDefault()).format(Date(entry.createdAt)), color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text(entry.payload, color = mutedColor(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Text(SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.getDefault()).format(Date(entry.createdAt)), color = mutedColor(), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -699,7 +699,7 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(if (fa) "تنظیمات" else "Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp)) {
                 Text(if (fa) "زبان برنامه" else "App language", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
@@ -729,9 +729,9 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp)) {
                 Text("QR Studio", fontWeight = FontWeight.Bold)
-                Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = Muted)
+                Text(if (fa) "نسخه 1.0.0 • موتور بومی C++" else "Version 1.0.0 • Native C++ engine", color = mutedColor())
                 Spacer(Modifier.height(8.dp))
-                Text(if (fa) "ساخت کدها به‌صورت محلی انجام می‌شود و محتوای آن‌ها به سرور ارسال نمی‌شود." else "QR codes are generated locally. Your content is not sent to a server.", color = Muted)
+                Text(if (fa) "ساخت کدها به‌صورت محلی انجام می‌شود و محتوای آن‌ها به سرور ارسال نمی‌شود." else "QR codes are generated locally. Your content is not sent to a server.", color = mutedColor())
             }
         }
     }
