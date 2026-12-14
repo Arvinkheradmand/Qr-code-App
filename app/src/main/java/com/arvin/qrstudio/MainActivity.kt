@@ -197,7 +197,10 @@ private fun QRStudioApp() {
         }
     }
     val isFa = persian
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val configuration = LocalConfiguration.current
+    val screenWidthDp = configuration.screenWidthDp
+    val screenHeightDp = configuration.screenHeightDp
+    val compactHeight = screenHeightDp < 480
     val windowClass = windowSizeClass(screenWidthDp)
     val responsiveHorizontalPadding = when (windowClass) { WindowSizeClass.COMPACT -> if (screenWidthDp < 360) 12.dp else 16.dp; WindowSizeClass.MEDIUM -> 24.dp; WindowSizeClass.EXPANDED -> 32.dp; WindowSizeClass.LARGE -> 40.dp }
     fun label(en: String, fa: String) = if (isFa) fa else en
@@ -266,21 +269,21 @@ private fun QRStudioApp() {
                     contentAlignment = Alignment.TopCenter
                 ) {
                 Column(
-                    Modifier.widthIn(max = if (windowClass == WindowSizeClass.LARGE) 1440.dp else if (windowClass == WindowSizeClass.EXPANDED) 1280.dp else 920.dp).fillMaxSize().padding(horizontal = responsiveHorizontalPadding)
+                    Modifier.widthIn(max = if (windowClass == WindowSizeClass.LARGE) 1440.dp else if (windowClass == WindowSizeClass.EXPANDED) 1280.dp else 920.dp).fillMaxSize().padding(horizontal = if (compactHeight) 12.dp else responsiveHorizontalPadding)
                 ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp),
+                    Modifier.fillMaxWidth().padding(top = if (compactHeight) 6.dp else 18.dp, bottom = if (compactHeight) 8.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.qr_studio_icon),
                         contentDescription = "QR Studio",
-                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.size(if (compactHeight) 36.dp else 48.dp).clip(RoundedCornerShape(12.dp))
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("QR Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = inkColor())
-                        Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = mutedColor())
+                        Text("QR Studio", style = if (compactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = inkColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!compactHeight) Text(label("Create • Scan • Share", "ساخت • اسکن • اشتراک‌گذاری"), style = MaterialTheme.typography.labelMedium, color = mutedColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { page = "Settings" }) { Icon(Icons.Filled.Tune, label("Open settings", "باز کردن تنظیمات"), tint = mutedColor()) }
                 }
@@ -451,7 +454,7 @@ private fun HomeScreen(
                 Text(if (fa) "سریع، ساده و کاملاً روی دستگاه خودت." else "Fast, simple and generated right on your device.",
                     color = Color(0xFFD8D4F5), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = secondaryColor()), shape = RoundedCornerShape(16.dp)) {
+                Button(onClick = onCreate, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = secondaryColor()), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
                     Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR جدید" else "Create a QR code")
                 }
             }
@@ -482,7 +485,7 @@ private fun QuickCard(modifier: Modifier, icon: androidx.compose.ui.graphics.vec
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Icon(icon, null, tint = primaryColor(), modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(12.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, color = inkColor())
+            Text(title, fontWeight = FontWeight.SemiBold, color = inkColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -594,9 +597,16 @@ private fun CreateScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(if (fa) "رنگ‌های دلخواه (HEX)" else "Custom colors (HEX)", color = inkColor(), fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 380.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = foregroundHex, onValueChange = onForegroundHex, label = { Text(if (fa) "رنگ QR" else "QR color") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = backgroundHex, onValueChange = onBackgroundHex, label = { Text(if (fa) "پس‌زمینه" else "Background") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = foregroundHex, onValueChange = onForegroundHex, label = { Text(if (fa) "رنگ QR" else "QR color") }, modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(value = backgroundHex, onValueChange = onBackgroundHex, label = { Text(if (fa) "پس‌زمینه" else "Background") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = gradientEnabled, onCheckedChange = onGradientEnabled)
@@ -686,9 +696,13 @@ private fun CreateScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onSave, enabled = !busy) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save") }
-                        Button(onClick = onShare, enabled = !busy) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onSave, enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            Icon(Icons.Filled.Download, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "ذخیره" else "Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Button(onClick = onShare, enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 } else {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(100.dp))
@@ -715,7 +729,7 @@ private fun InputField(label: String, value: String, onValue: (String) -> Unit, 
 @Composable
 private fun HistoryScreen(fa: Boolean, entries: List<HistoryEntry>, onSelect: (HistoryEntry) -> Unit, onClear: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (fa) "کدهای اخیر" else "Recent codes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear, enabled = entries.isNotEmpty()) { Text(if (fa) "پاک کردن" else "Clear") }
         }
@@ -750,7 +764,7 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
             Column(Modifier.padding(18.dp)) {
                 Text(if (fa) "زبان برنامه" else "App language", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FilterChip(selected = !fa, onClick = { onLanguage(false) }, label = { Text("English") })
                     FilterChip(selected = fa, onClick = { onLanguage(true) }, label = { Text("فارسی") })
                 }
@@ -761,7 +775,7 @@ private fun SettingsScreen(fa: Boolean, onLanguage: (Boolean) -> Unit, themeMode
             Column(Modifier.padding(18.dp)) {
                 Text(if (fa) "ظاهر برنامه" else "Appearance", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("System", "Light", "Dark").forEach { mode ->
                         FilterChip(
                             selected = themeMode == mode,
