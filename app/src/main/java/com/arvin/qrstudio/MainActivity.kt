@@ -104,6 +104,8 @@ private fun QRStudioApp() {
     var input by rememberSaveable { mutableStateOf("") }
     var second by rememberSaveable { mutableStateOf("") }
     var third by rememberSaveable { mutableStateOf("") }
+    var fourth by rememberSaveable { mutableStateOf("") }
+    var fifth by rememberSaveable { mutableStateOf("") }
     var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
     var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
     var errorCorrection by rememberSaveable { mutableStateOf("M") }
@@ -263,10 +265,11 @@ private fun QRStudioApp() {
                                 mediaServer?.stop()
                                 mediaServer = null
                                 mediaLink = ""
-                                kind = it; input = ""; second = ""; third = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
+                                kind = it; input = ""; second = ""; third = ""; fourth = ""; fifth = ""; error = ""; bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
                             }
                         },
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
+                        fourth, { fourth = it; bitmap = null; qrBitmaps = emptyList() }, fifth, { fifth = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         logoBitmap = logoBitmap, logoScale = logoScale,
                         onLogoPick = { logoPicker.launch(arrayOf("image/*")) },
@@ -284,7 +287,7 @@ private fun QRStudioApp() {
                         jpegQuality, { jpegQuality = it },
                         bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
                         onGenerate = {
-                            val data = makePayload(kind, input, second, third)
+                            val data = makePayload(kind, input, second, third, fourth, fifth)
                             if (data.isBlank()) {
                                 error = label("Please fill in the required field.", "لطفاً فیلد ضروری را تکمیل کن.")
                             } else {
@@ -452,6 +455,7 @@ private fun CreateScreen(
     fa: Boolean, kind: String, onKind: (String) -> Unit,
     input: String, onInput: (String) -> Unit, second: String, onSecond: (String) -> Unit,
     third: String, onThird: (String) -> Unit,
+    fourth: String, onFourth: (String) -> Unit, fifth: String, onFifth: (String) -> Unit,
     foreground: Long, background: Long,
     logoBitmap: Bitmap?, logoScale: Float, onLogoPick: () -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
     onSelectMedia: (String) -> Unit, mediaLink: String,
@@ -507,6 +511,8 @@ private fun CreateScreen(
                 InputField(if (fa) "نام کامل" else "Full name", input, onInput)
                 InputField(if (fa) "شماره تلفن" else "Phone number", second, onSecond)
                 InputField(if (fa) "ایمیل (اختیاری)" else "Email (optional)", third, onThird)
+                InputField(if (fa) "سازمان (اختیاری)" else "Organization (optional)", fourth, onFourth)
+                InputField(if (fa) "وب‌سایت (اختیاری)" else "Website (optional)", fifth, onFifth)
             }
             "Location" -> {
                 InputField(if (fa) "عرض جغرافیایی" else "Latitude", input, onInput)
@@ -790,8 +796,8 @@ private fun kindLabel(kind: String, fa: Boolean): String = if (!fa) kind else wh
 }
 
 private fun escapeWifi(value: String) = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
-private fun makePayload(kind: String, a: String, b: String, c: String): String =
-    QrPayloadBuilder.build(kind, a, b, c)
+private fun makePayload(kind: String, a: String, b: String, c: String, d: String = "", e: String = ""): String =
+    QrPayloadBuilder.build(kind, a, b, c, d, e)
 
 private fun splitTextPayload(text: String, errorCorrection: String = "M"): List<String> {
     // Conservative byte capacities leave room for QR headers, ECI metadata and page labels.
