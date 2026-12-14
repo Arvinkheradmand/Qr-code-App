@@ -62,11 +62,11 @@ jobs:
           - api-level: "37.0"
             arch: x86_64
             target: google_apis
-            profile: Pixel 7
+            profile: pixel_7
           - api-level: "37.0"
             arch: x86_64
             target: google_apis
-            profile: Pixel Tablet
+            profile: pixel_tablet
     steps:
       - name: Checkout
         uses: actions/checkout@v4
