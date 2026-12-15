@@ -9,6 +9,7 @@ import android.net.Uri
 import com.caverock.androidsvg.SVG
 import java.io.File
 import java.io.InputStream
+import java.util.Locale
 
 private const val MAX_SVG_BYTES = 1_000_000
 
@@ -81,13 +82,40 @@ internal fun deleteCustomSvg(context: Context) {
 }
 
 /**
+ * Recolors SVG artwork to the QR foreground while preserving white negative
+ * space, transparency and gradient references. This mirrors desktop behavior.
+ */
+internal fun recolorCenterLogoSvg(source: String, foreground: Int): String {
+    val color = String.format(Locale.US, "#%06X", foreground and 0xFFFFFF)
+    val whiteOrEmpty = setOf("none", "transparent", "white", "#fff", "#ffffff", "#ffffffff")
+    fun recolor(value: String): String {
+        val normalized = value.trim().lowercase(Locale.ROOT)
+        return if (normalized in whiteOrEmpty || normalized.startsWith("url(")) value else color
+    }
+
+    var result = Regex(
+        """(\b(?:fill|stroke|stop-color)\s*=\s*)(["'])(.*?)\2""",
+        RegexOption.IGNORE_CASE
+    ).replace(source) { match ->
+        match.groupValues[1] + match.groupValues[2] +
+            recolor(match.groupValues[3]) + match.groupValues[2]
+    }
+
+    // SVGs often place paint declarations inside style="..." rather than
+    // individual attributes. Recolor those too, without touching unrelated CSS.
+    result = Regex("""(\bstyle\s*=\s*)(["'])(.*?)\2""", RegexOption.IGNORE_CASE).replace(result) { match ->
+        val style = Regex("""(\b(?:fill|stroke|stop-color)\s*:\s*)([^;}"']+)""", RegexOption.IGNORE_CASE)
+            .replace(match.groupValues[3]) { declaration ->
+                declaration.groupValues[1] + recolor(declaration.groupValues[2])
+            }
+        match.groupValues[1] + match.groupValues[2] + style + match.groupValues[2]
+    }
+    return result
+}
+
+/**
  * Normalize SVG intrinsic dimensions before drawing into a fixed square canvas.
- *
- * Many brand SVGs declare large pixel width/height values (for example 2500x2500).
- * AndroidSVG can treat those as the document viewport instead of scaling the
- * viewBox into our destination rectangle, which makes the preview look clipped.
- * Keep the original viewBox, make the rendered dimensions viewport-relative, and
- * letterbox non-square artwork so no part of the logo is cut off.
+ * Preserve the original viewBox and letterbox non-square artwork.
  */
 internal fun prepareSvgForSquareViewport(svg: SVG) {
     val viewBox = svg.documentViewBox
@@ -112,6 +140,7 @@ internal fun renderCenterLogo(context: Context, key: String, foreground: Int): B
     svg.renderToCanvas(Canvas(bitmap), RectF(0f, 0f, 512f, 512f))
     return bitmap
 }
+
 internal fun centerLogoSvgSource(context: Context, key: String, foreground: Int): String {
     val source = when (key.lowercase()) {
         "eitaa" -> context.assets.open("qr_logos/eitaa.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
@@ -126,7 +155,5 @@ internal fun centerLogoSvgSource(context: Context, key: String, foreground: Int)
         else -> throw IllegalArgumentException("Unknown SVG logo preset.")
     }
     validateSvgDocument(source)
-    // Preserve original brand fills, gradients and strokes. Regex recoloring broke
-    // gradient-based marks and caused some preset SVGs to render incorrectly.
-    return source
+    return recolorCenterLogoSvg(source, foreground)
 }
