@@ -2,6 +2,8 @@ package com.arvin.qrstudio
 
 import android.net.Uri
 
+data class QrTextPlan(val pages: List<String>, val errorCorrection: String)
+
 /** Encodes structured QR payloads using the common interoperable text formats. */
 object QrPayloadBuilder {
     private fun escapeWifi(value: String): String = value
@@ -9,6 +11,7 @@ object QrPayloadBuilder {
         .replace(";", "\\;")
         .replace(",", "\\,")
         .replace(":", "\\:")
+        .replace("\\\"", "\\\\\"")
 
     private fun escapeVCard(value: String): String = value
         .replace("\\", "\\\\")
@@ -17,11 +20,25 @@ object QrPayloadBuilder {
         .replace(";", "\\;")
         .replace(",", "\\,")
 
+    fun planText(text: String, requestedLevel: String = "M", withLogo: Boolean = false): QrTextPlan {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 500_000) { "Text exceeds the 500,000-byte safety limit." }
+        val capacities = mapOf("L" to 2953, "M" to 2331, "Q" to 1663, "H" to 1273)
+        val requested = if (requestedLevel in capacities) requestedLevel else "M"
+        val level = if (withLogo) "H" else if (bytes.size <= capacities.getValue(requested)) requested else "L"
+        val capacity = capacities.getValue(level)
+        if (bytes.size <= capacity) return QrTextPlan(listOf(text), level)
+        val chunks = Utf8QrChunker.split(text, capacity - 24)
+        require(chunks.size <= 500) { "Text would require more than 500 QR pages." }
+        val total = chunks.size
+        return QrTextPlan(chunks.mapIndexed { index, chunk -> "[${index + 1}/$total]\n$chunk" }, level)
+    }
+
     fun build(kind: String, a: String, b: String, c: String, d: String = "", e: String = ""): String {
         val first = a.trim()
         return when (kind) {
             "Text" -> a
-            "URL" -> if (first.isBlank()) "" else if (first.startsWith("http://", true) || first.startsWith("https://", true)) first else "https://$first"
+            "URL" -> if (first.isBlank()) "" else if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(first)) first else "https://$first"
             "Wi-Fi" -> {
                 if (first.isBlank()) return ""
                 val security = c.ifBlank { "WPA" }
@@ -30,8 +47,10 @@ object QrPayloadBuilder {
                 val password = if (security == "nopass") "" else "P:${escapeWifi(b)};"
                 "WIFI:T:$security;S:${escapeWifi(first)};$password;"
             }
-            "Email" -> if (first.isBlank()) "" else "mailto:$first" +
-                if (b.isNotBlank() || c.isNotBlank()) "?subject=${Uri.encode(b)}&body=${Uri.encode(c)}" else ""
+            "Email" -> if (first.isBlank()) "" else "mailto:$first" + buildList {
+                if (b.isNotBlank()) add("subject=\${Uri.encode(b)}")
+                if (c.isNotBlank()) add("body=\${Uri.encode(c)}")
+            }.takeIf { it.isNotEmpty() }?.joinToString("&", prefix = "?").orEmpty()
             "Phone" -> {
                 val phone = first.filter { it.isDigit() || it in "+*#" }
                 if (phone.isBlank()) "" else "tel:$phone"
