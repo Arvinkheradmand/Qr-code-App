@@ -21,6 +21,24 @@ class QrPayloadBuilderTest {
         assertTrue(QrPayloadBuilder.build("Location", "35.7", "181", "").isEmpty())
     }
 
+    @Test fun emailOmitsEmptyOptionalParameters() {
+        assertEquals("mailto:a@example.com?body=hello", QrPayloadBuilder.build("Email", "a@example.com", "", "hello"))
+        assertEquals("mailto:a@example.com?subject=Hi", QrPayloadBuilder.build("Email", "a@example.com", "Hi", ""))
+    }
+
+    @Test fun urlPreservesExplicitSchemesAndPhoneRemovesFormatting() {
+        assertEquals("mailto:user@example.com", QrPayloadBuilder.build("URL", "mailto:user@example.com", "", ""))
+        assertEquals("tel:+15551234", QrPayloadBuilder.build("Phone", "+1 (555) 123-4", "", ""))
+    }
+
+    @Test fun textPlannerUsesDesktopCorrectionAndPageLimits() {
+        val short = QrPayloadBuilder.planText("hello", "M", false)
+        assertEquals(listOf("hello"), short.pages)
+        assertEquals("M", short.errorCorrection)
+        val withLogo = QrPayloadBuilder.planText("hello", "M", true)
+        assertEquals("H", withLogo.errorCorrection)
+    }
+
     @Test fun vcardIncludesOrganizationAndWebsite() {
         val value = QrPayloadBuilder.build("Contact", "A User", "123", "a@example.com", "Example Org", "https://example.com")
         assertTrue(value.contains("ORG:Example Org"))

@@ -32,8 +32,14 @@ object QrPayloadBuilder {
             }
             "Email" -> if (first.isBlank()) "" else "mailto:$first" +
                 if (b.isNotBlank() || c.isNotBlank()) "?subject=${Uri.encode(b)}&body=${Uri.encode(c)}" else ""
-            "Phone" -> if (first.isBlank()) "" else "tel:$first"
-            "SMS" -> if (first.isBlank()) "" else "SMSTO:$first:$b"
+            "Phone" -> {
+                val phone = first.filter { it.isDigit() || it in "+*#" }
+                if (phone.isBlank()) "" else "tel:$phone"
+            }
+            "SMS" -> {
+                val phone = first.filter { it.isDigit() || it in "+*#" }
+                if (phone.isBlank()) "" else "SMSTO:$phone:$b"
+            }
             "Contact" -> if (first.isBlank()) "" else buildString {
                 append("BEGIN:VCARD\r\nVERSION:3.0\r\n")
                 append("FN:${escapeVCard(first)}\r\n")
