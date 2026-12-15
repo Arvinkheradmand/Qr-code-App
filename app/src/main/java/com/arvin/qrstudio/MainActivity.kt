@@ -400,11 +400,6 @@ private fun QRStudioApp() {
                                                 val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                                 val logoSvg = if (logoKey.isNotBlank()) withContext(Dispatchers.IO) { centerLogoSvgSource(context, logoKey, foreground.toInt()) } else null
                                                 val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null, logoBitmap, logoScale, logoSvg)
-                                                val matrix = withContext(Dispatchers.Default) {
-                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(if (logoKey.isNotBlank()) "H" else errorCorrection)))
-                                                }
-                                                val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
-                                                val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null, logoBitmap, logoScale)
                                                 withContext(Dispatchers.IO) { saveQrDocument(context, svg.toByteArray(Charsets.UTF_8), "svg", "image/svg+xml") }
                                             }
                                             "PDF" -> {
