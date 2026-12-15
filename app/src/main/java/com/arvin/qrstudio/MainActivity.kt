@@ -128,6 +128,8 @@ private fun QRStudioApp() {
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadHistory(prefs)) }
     var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var logoKey by rememberSaveable { mutableStateOf(prefs.getString("logo_key", "") ?: "") }
+    var logoLoading by remember { mutableStateOf(false) }
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
     val scope = rememberCoroutineScope()
     var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
@@ -162,38 +164,47 @@ private fun QRStudioApp() {
     DisposableEffect(mediaServer) {
         onDispose { mediaServer?.stop() }
     }
-    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
+                logoLoading = true
                 try {
-                    val decoded = withContext(Dispatchers.IO) {
-                        loadLogoBitmap(context, uri)
-                            ?: throw IllegalArgumentException("The selected image could not be decoded.")
-                    }
-                    val saved = withContext(Dispatchers.IO) { saveLogoBitmap(context, decoded) }
-                    logoBitmap?.takeUnless { it.isRecycled }?.recycle()
-                    logoBitmap = decoded
+                    val source = withContext(Dispatchers.IO) { readSvgDocument(context, uri) }
+                    withContext(Dispatchers.IO) { saveCustomSvg(context, source) }
+                    logoKey = "custom"
+                    prefs.edit().putString("logo_key", "custom").apply()
+                    errorCorrection = "H"
                     bitmap = null
                     qrBitmaps = emptyList()
-                    errorCorrection = "H"
-                    prefs.edit().putBoolean("has_logo", saved).apply()
                     error = ""
                 } catch (e: Exception) {
-                    error = e.localizedMessage ?: "Could not load logo image."
+                    error = e.localizedMessage ?: "Could not load the selected SVG."
                     Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                } finally {
+                    logoLoading = false
                 }
             }
         }
     }
-    LaunchedEffect(Unit) {
-        if (prefs.getBoolean("has_logo", false)) {
-            try {
-                logoBitmap = withContext(Dispatchers.IO) { loadSavedLogoBitmap(context) }
-                if (logoBitmap != null) errorCorrection = "H"
-                else prefs.edit().remove("has_logo").apply()
-            } catch (_: Exception) {
-                prefs.edit().remove("has_logo").apply()
+    LaunchedEffect(logoKey, foreground) {
+        logoLoading = logoKey.isNotBlank()
+        try {
+            val rendered = withContext(Dispatchers.IO) {
+                if (logoKey.isBlank()) null else renderCenterLogo(context, logoKey, foreground.toInt())
             }
+            logoBitmap?.takeUnless { it.isRecycled }?.recycle()
+            logoBitmap = rendered
+            bitmap = null
+            qrBitmaps = emptyList()
+            if (logoKey.isNotBlank() && rendered == null) {
+                error = if (persian) "پردازش SVG لوگو ناموفق بود." else "Could not render the selected SVG logo."
+            }
+        } catch (e: Exception) {
+            logoBitmap?.takeUnless { it.isRecycled }?.recycle()
+            logoBitmap = null
+            error = e.localizedMessage ?: "Could not render SVG logo."
+        } finally {
+            logoLoading = false
         }
     }
     val isFa = persian
@@ -307,9 +318,10 @@ private fun QRStudioApp() {
                         input, { input = it; bitmap = null; qrBitmaps = emptyList() }, second, { second = it; bitmap = null; qrBitmaps = emptyList() }, third, { third = it; bitmap = null; qrBitmaps = emptyList() },
                         fourth, { fourth = it; bitmap = null; qrBitmaps = emptyList() }, fifth, { fifth = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
-                        logoBitmap = logoBitmap, logoScale = logoScale,
-                        onLogoPick = { logoPicker.launch("image/*") },
-                        onLogoClear = { logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList(); context.deleteFile("qr_center_logo.png"); prefs.edit().remove("has_logo").apply() },
+                        logoBitmap = logoBitmap, logoKey = logoKey, logoScale = logoScale, logoLoading = logoLoading,
+                        onLogoPick = { logoPicker.launch(arrayOf("image/svg+xml", "text/xml", "application/xml")) },
+                        onLogoSelect = { key -> logoKey = key; prefs.edit().putString("logo_key", key).apply(); errorCorrection = "H"; bitmap = null; qrBitmaps = emptyList() },
+                        onLogoClear = { logoKey = ""; prefs.edit().remove("logo_key").apply(); deleteCustomSvg(context); logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList() },
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
                         mediaLink = mediaLink,
@@ -331,9 +343,9 @@ private fun QRStudioApp() {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val effectiveErrorCorrection = if (logoBitmap != null) "H" else errorCorrection
+                                        val effectiveErrorCorrection = if (logoKey.isNotBlank()) "H" else errorCorrection
                                         val pagePayloads = if (kind == "Text") splitTextPayload(data, effectiveErrorCorrection) else listOf(data)
-                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
+                                        val result = withContext(Dispatchers.Default) { pagePayloads.map { makeBitmap(it, foreground, background, qrStyle, if (logoKey.isNotBlank()) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                         qrBitmaps = result
                                         pageIndex = 0
                                         bitmap = result.firstOrNull()
@@ -353,7 +365,7 @@ private fun QRStudioApp() {
                                     try {
                                         when (exportFormat) {
                                             "SVG" -> {
-                                                val source = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoBitmap != null) "H" else errorCorrection).getOrNull(pageIndex) ?: payload else payload
+                                                val source = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoKey.isNotBlank()) "H" else errorCorrection).getOrNull(pageIndex) ?: payload else payload
                                                 val matrix = withContext(Dispatchers.Default) {
                                                     QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(if (logoBitmap != null) "H" else errorCorrection)))
                                                 }
@@ -497,7 +509,7 @@ private fun CreateScreen(
     third: String, onThird: (String) -> Unit,
     fourth: String, onFourth: (String) -> Unit, fifth: String, onFifth: (String) -> Unit,
     foreground: Long, background: Long,
-    logoBitmap: Bitmap?, logoScale: Float, onLogoPick: () -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
+    logoBitmap: Bitmap?, logoKey: String, logoScale: Float, logoLoading: Boolean, onLogoPick: () -> Unit, onLogoSelect: (String) -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
     onSelectMedia: (String) -> Unit, mediaLink: String, onStopMedia: () -> Unit,
     onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
@@ -626,18 +638,42 @@ private fun CreateScreen(
         Text(if (fa) "تصحیح خطا" else "Error correction", color = inkColor(), fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("L", "M", "Q", "H").forEach { level ->
-                FilterChip(selected = errorCorrection == level, enabled = logoBitmap == null || level == "H", onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
+                FilterChip(selected = errorCorrection == level, enabled = logoKey.isBlank() || level == "H", onClick = { onErrorCorrection(level) }, label = { Text("$level · " + when(level) { "L" -> "7%"; "M" -> "15%"; "Q" -> "25%"; else -> "30%" }) })
             }
         }
         Spacer(Modifier.height(12.dp))
         Text(if (fa) "لوگوی وسط QR" else "Center logo", color = inkColor(), fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onLogoPick) {
-                Icon(Icons.Filled.AddPhotoAlternate, null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (fa) "انتخاب تصویر لوگو" else "Choose logo image")
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("eitaa", "instagram", "whatsapp", "telegram")) { key ->
+                val title = when (key) {
+                    "eitaa" -> "Eitaa"
+                    "instagram" -> "Instagram"
+                    "whatsapp" -> "WhatsApp"
+                    else -> "Telegram"
+                }
+                FilterChip(
+                    selected = logoKey == key,
+                    onClick = { onLogoSelect(key) },
+                    enabled = !logoLoading,
+                    label = { Text(title, maxLines = 1) }
+                )
             }
-            if (logoBitmap != null) TextButton(onClick = onLogoClear) { Text(if (fa) "حذف" else "Remove") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onLogoPick, enabled = !logoLoading, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.UploadFile, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (fa) "افزودن فایل SVG" else "Import SVG", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (logoKey.isNotBlank()) {
+                TextButton(onClick = onLogoClear, enabled = !logoLoading) { Text(if (fa) "حذف لوگو" else "Remove") }
+            }
+        }
+        if (logoLoading) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(if (fa) "در حال پردازش SVG..." else "Rendering SVG…", color = mutedColor())
+            }
         }
         if (logoBitmap != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -672,7 +708,7 @@ private fun CreateScreen(
         } else if (exportFormat == "SVG") Text(if (fa) "خروجی برداری و مقیاس‌پذیر" else "Scalable vector export", color = mutedColor())
         else if (exportFormat == "PDF") Text(if (fa) "خروجی سند PDF" else "PDF document export", color = mutedColor())
         else Text(if (fa) "PNG بدون افت کیفیت است." else "PNG is lossless.", color = mutedColor())
-        Button(onClick = onGenerate, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
+        Button(onClick = onGenerate, enabled = !busy && !logoLoading, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(17.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             else { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(if (fa) "ساخت QR" else "Generate QR code", maxLines = 2, softWrap = true) }
         }

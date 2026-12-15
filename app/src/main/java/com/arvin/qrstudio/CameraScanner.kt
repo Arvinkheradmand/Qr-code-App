@@ -183,11 +183,15 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             val temporaryFile = pendingCropFile
             pendingCropFile = null
             if (croppedUri != null) {
-                val outputFile = croppedUri.path?.let { File(it) } ?: temporaryFile
-                if (outputFile != null && (!outputFile.isFile || outputFile.length() <= 0L)) {
-                    outputFile.delete()
+                val outputFile = temporaryFile ?: croppedUri.path?.let(::File)
+                if (outputFile == null || !outputFile.isFile || outputFile.length() <= 0L) {
+                    outputFile?.delete()
                     Toast.makeText(context, if (fa) "فایل برش‌خورده ساخته نشد؛ دوباره امتحان کن." else "The cropped image was not created. Please try again.", Toast.LENGTH_LONG).show()
-                } else scanSelectedImage(croppedUri, outputFile)
+                } else {
+                    // uCrop writes to our app-private cache destination. Decode that exact file,
+                    // avoiding provider/temporary URI grants that may expire after the crop screen closes.
+                    scanSelectedImage(Uri.fromFile(outputFile), outputFile)
+                }
             } else {
                 temporaryFile?.delete()
                 Toast.makeText(context, if (fa) "خروجی برش تصویر در دسترس نیست." else "Could not read the cropped image.", Toast.LENGTH_LONG).show()
@@ -213,6 +217,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                 setFreeStyleCropEnabled(true)
                 setShowCropGrid(true)
                 setShowCropFrame(true)
+                setHideBottomControls(true)
                 setCompressionFormat(Bitmap.CompressFormat.JPEG)
                 setCompressionQuality(95)
                 setToolbarTitle(if (fa) "برش دلخواه تصویر" else "Crop image")
