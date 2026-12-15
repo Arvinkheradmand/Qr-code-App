@@ -47,6 +47,12 @@ internal fun validateSvgDocument(source: String) {
     require(!Regex("""<(script|foreignObject)\b""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
         "SVG scripts and embedded HTML are not supported."
     }
+    require(!Regex("""\bon[a-z]+\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
+        "SVG event handlers are not supported."
+    }
+    require(!Regex("""(?:href|xlink:href)\s*=\s*["']\s*(?:https?:|file:|javascript:|//)""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
+        "External SVG resources are not supported."
+    }
     SVG.getFromString(source)
 }
 

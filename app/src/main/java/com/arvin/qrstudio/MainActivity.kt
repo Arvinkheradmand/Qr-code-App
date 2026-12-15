@@ -320,7 +320,7 @@ private fun QRStudioApp() {
                         foreground, background,
                         logoBitmap = logoBitmap, logoKey = logoKey, logoScale = logoScale, logoLoading = logoLoading,
                         onLogoPick = { logoPicker.launch(arrayOf("image/svg+xml", "text/xml", "application/xml")) },
-                        onLogoSelect = { key -> logoKey = key; prefs.edit().putString("logo_key", key).apply(); errorCorrection = "H"; bitmap = null; qrBitmaps = emptyList() },
+                        onLogoSelect = { key -> if (key != logoKey) { logoLoading = true; logoKey = key; prefs.edit().putString("logo_key", key).apply(); errorCorrection = "H"; bitmap = null; qrBitmaps = emptyList() } },
                         onLogoClear = { logoKey = ""; prefs.edit().remove("logo_key").apply(); deleteCustomSvg(context); logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList() },
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
