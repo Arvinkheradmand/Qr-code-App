@@ -239,6 +239,11 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             pendingSourceFile = null
             val cropError = activityResult.data?.let { UCrop.getError(it) }
             Toast.makeText(context, cropError?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
+        } else {
+            pendingCropFile?.delete()
+            pendingCropFile = null
+            pendingSourceFile?.delete()
+            pendingSourceFile = null
         }
     }
 

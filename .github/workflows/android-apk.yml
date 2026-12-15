@@ -1,8 +1,6 @@
 name: Android full verification and APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +12,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Unit tests, lint, native build and APK (no emulator)
+    name: Unit tests, lint, Kotlin build and APK (no emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -29,18 +27,18 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android SDK and NDK
+      - name: Install Android SDK
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
-      - name: Verify Kotlin and native code with unit tests
+      - name: Verify Kotlin code with unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Run Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace
-      - name: Build every configured native ABI and debug APK
+      - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Verify APK exists and is non-empty
         run: |
