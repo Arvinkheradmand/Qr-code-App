@@ -129,6 +129,7 @@ private fun QRStudioApp() {
     var history by remember { mutableStateOf(loadHistory(prefs)) }
     var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var logoKey by rememberSaveable { mutableStateOf(prefs.getString("logo_key", "") ?: "") }
+    var hasCustomSvg by remember { mutableStateOf(java.io.File(context.filesDir, "qr_center_logo.svg").isFile) }
     var logoLoading by remember { mutableStateOf(false) }
     var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
     val scope = rememberCoroutineScope()
@@ -171,6 +172,7 @@ private fun QRStudioApp() {
                 try {
                     val source = withContext(Dispatchers.IO) { readSvgDocument(context, uri) }
                     withContext(Dispatchers.IO) { saveCustomSvg(context, source) }
+                    hasCustomSvg = true
                     logoKey = "custom"
                     prefs.edit().putString("logo_key", "custom").apply()
                     errorCorrection = "H"
@@ -319,9 +321,10 @@ private fun QRStudioApp() {
                         fourth, { fourth = it; bitmap = null; qrBitmaps = emptyList() }, fifth, { fifth = it; bitmap = null; qrBitmaps = emptyList() },
                         foreground, background,
                         logoBitmap = logoBitmap, logoKey = logoKey, logoScale = logoScale, logoLoading = logoLoading,
-                        onLogoPick = { logoPicker.launch(arrayOf("image/svg+xml", "text/xml", "application/xml")) },
+                        onLogoPick = { logoPicker.launch(arrayOf("image/svg+xml")) },
                         onLogoSelect = { key -> if (key != logoKey) { logoLoading = true; logoKey = key; prefs.edit().putString("logo_key", key).apply(); errorCorrection = "H"; bitmap = null; qrBitmaps = emptyList() } },
-                        onLogoClear = { logoKey = ""; prefs.edit().remove("logo_key").apply(); deleteCustomSvg(context); logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; bitmap = null; qrBitmaps = emptyList() },
+                        onLogoClear = { logoKey = ""; prefs.edit().remove("logo_key").apply(); deleteCustomSvg(context); logoBitmap?.takeUnless { it.isRecycled }?.recycle(); logoBitmap = null; hasCustomSvg = false; bitmap = null; qrBitmaps = emptyList() },
+                        hasCustomSvg = hasCustomSvg,
                         onLogoScale = { logoScale = it; bitmap = null; qrBitmaps = emptyList() },
                         onSelectMedia = { mediaKind -> mediaPicker.launch(arrayOf(if (mediaKind == "Image") "image/*" else "video/*")) },
                         mediaLink = mediaLink,
@@ -509,7 +512,7 @@ private fun CreateScreen(
     third: String, onThird: (String) -> Unit,
     fourth: String, onFourth: (String) -> Unit, fifth: String, onFifth: (String) -> Unit,
     foreground: Long, background: Long,
-    logoBitmap: Bitmap?, logoKey: String, logoScale: Float, logoLoading: Boolean, onLogoPick: () -> Unit, onLogoSelect: (String) -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
+    logoBitmap: Bitmap?, logoKey: String, logoScale: Float, logoLoading: Boolean, hasCustomSvg: Boolean, onLogoPick: () -> Unit, onLogoSelect: (String) -> Unit, onLogoClear: () -> Unit, onLogoScale: (Float) -> Unit,
     onSelectMedia: (String) -> Unit, mediaLink: String, onStopMedia: () -> Unit,
     onPreset: (Long, Long) -> Unit,
     qrStyle: String, onQrStyle: (String) -> Unit,
@@ -658,6 +661,15 @@ private fun CreateScreen(
                     label = { Text(title, maxLines = 1) }
                 )
             }
+        }
+        if (hasCustomSvg) {
+            Spacer(Modifier.height(6.dp))
+            FilterChip(
+                selected = logoKey == "custom",
+                onClick = { onLogoSelect("custom") },
+                enabled = !logoLoading,
+                label = { Text(if (fa) "لوگوی سفارشی" else "Custom SVG", maxLines = 1) }
+            )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onLogoPick, enabled = !logoLoading, modifier = Modifier.weight(1f)) {

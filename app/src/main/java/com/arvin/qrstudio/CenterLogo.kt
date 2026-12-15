@@ -16,7 +16,17 @@ private val svgColorPattern = Regex("""(\bfill\s*=\s*)["']([^"']+)["']""", Regex
 private val svgStopPattern = Regex("""(stop-color\s*=\s*)["']#[0-9a-fA-F]{3,8}["']""", RegexOption.IGNORE_CASE)
 private val svgStrokePattern = Regex("""(\bstroke\s*=\s*)["'](?!none|white|#fff(?:fff)?["'])[^"']+["']""", RegexOption.IGNORE_CASE)
 
+internal fun requireSvgFileName(displayName: String?) {
+    require(!displayName.isNullOrBlank() && displayName.substringAfterLast('/').endsWith(".svg", ignoreCase = true)) {
+        "Only .svg files can be used as a center logo."
+    }
+}
+
 internal fun readSvgDocument(context: Context, uri: Uri): String {
+    val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
+    requireSvgFileName(displayName)
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
         input.readBounded(MAX_SVG_BYTES)
     } ?: throw IllegalArgumentException("Could not open the selected SVG file.")
