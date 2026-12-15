@@ -80,8 +80,33 @@ internal fun deleteCustomSvg(context: Context) {
     File(context.filesDir, "qr_center_logo.svg.tmp").delete()
 }
 
+/**
+ * Normalize SVG intrinsic dimensions before drawing into a fixed square canvas.
+ *
+ * Many brand SVGs declare large pixel width/height values (for example 2500x2500).
+ * AndroidSVG can treat those as the document viewport instead of scaling the
+ * viewBox into our destination rectangle, which makes the preview look clipped.
+ * Keep the original viewBox, make the rendered dimensions viewport-relative, and
+ * letterbox non-square artwork so no part of the logo is cut off.
+ */
+internal fun prepareSvgForSquareViewport(svg: SVG) {
+    val viewBox = svg.documentViewBox
+    if (viewBox == null || viewBox.width() <= 0f || viewBox.height() <= 0f) {
+        val width = svg.documentWidth
+        val height = svg.documentHeight
+        require(width.isFinite() && height.isFinite() && width > 0f && height > 0f) {
+            "SVG must define a valid viewBox or positive width and height."
+        }
+        svg.setDocumentViewBox(0f, 0f, width, height)
+    }
+    svg.setDocumentWidth("100%")
+    svg.setDocumentHeight("100%")
+    svg.setDocumentPreserveAspectRatio(com.caverock.androidsvg.PreserveAspectRatio.LETTERBOX)
+}
+
 internal fun renderCenterLogo(context: Context, key: String, foreground: Int): Bitmap {
     val svg = SVG.getFromString(centerLogoSvgSource(context, key, foreground))
+    prepareSvgForSquareViewport(svg)
     val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     bitmap.eraseColor(Color.TRANSPARENT)
     svg.renderToCanvas(Canvas(bitmap), RectF(0f, 0f, 512f, 512f))
