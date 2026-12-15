@@ -384,9 +384,9 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                                 Text(if (fa) "باز کردن" else "Open", maxLines = 2, softWrap = true)
                             }
                         }
+                    }
                     Button(onClick = onUse, modifier = Modifier.fillMaxWidth(), enabled = result.isNotBlank()) {
                         Text(if (fa) "استفاده در سازنده QR" else "Use in QR generator")
-                    }
                     }
                 }
             }
