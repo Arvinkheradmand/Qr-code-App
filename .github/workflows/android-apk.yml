@@ -1,6 +1,8 @@
 name: Android full verification and APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
