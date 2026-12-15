@@ -12,9 +12,9 @@ import java.io.InputStream
 import java.util.Locale
 
 private const val MAX_SVG_BYTES = 1_000_000
-private val svgColorPattern = Regex("""(\\bfill\\s*=\\s*)["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-private val svgStopPattern = Regex("""(stop-color\\s*=\\s*)["']#[0-9a-fA-F]{3,8}["']""", RegexOption.IGNORE_CASE)
-private val svgStrokePattern = Regex("""(\\bstroke\\s*=\\s*)["'](?!none|white|#fff(?:fff)?["'])[^"']+["']""", RegexOption.IGNORE_CASE)
+private val svgColorPattern = Regex("""(\bfill\s*=\s*)["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+private val svgStopPattern = Regex("""(stop-color\s*=\s*)["']#[0-9a-fA-F]{3,8}["']""", RegexOption.IGNORE_CASE)
+private val svgStrokePattern = Regex("""(\bstroke\s*=\s*)["'](?!none|white|#fff(?:fff)?["'])[^"']+["']""", RegexOption.IGNORE_CASE)
 
 internal fun readSvgDocument(context: Context, uri: Uri): String {
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
@@ -41,10 +41,10 @@ private fun InputStream.readBounded(limit: Int): ByteArray {
 
 internal fun validateSvgDocument(source: String) {
     require(source.length <= MAX_SVG_BYTES) { "SVG file is too large (maximum 1 MB)." }
-    require(Regex("""<svg(?:\\s|>)""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
+    require(Regex("""<svg(?:\s|>)""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
         "The selected file is not an SVG document."
     }
-    require(!Regex("""<(script|foreignObject)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
+    require(!Regex("""<(script|foreignObject)\b""", RegexOption.IGNORE_CASE).containsMatchIn(source)) {
         "SVG scripts and embedded HTML are not supported."
     }
     SVG.getFromString(source)
