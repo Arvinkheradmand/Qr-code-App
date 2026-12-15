@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.net.Uri
 import android.content.Intent
 import android.widget.Toast
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -148,10 +151,35 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var cameraError by remember { mutableStateOf(false) }
     var checkingImage by remember { mutableStateOf(false) }
+    var checkingDocument by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
     var pendingCropFile by remember { mutableStateOf<File?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            checkingDocument = true
+            Thread({
+                val outcome = try {
+                    scanQrDocument(context, uri) to null
+                } catch (e: Exception) {
+                    emptyList<String>() to (e.localizedMessage ?: "Could not scan the selected document.")
+                }
+                ContextCompat.getMainExecutor(context).execute {
+                    checkingDocument = false
+                    val values = outcome.first.distinct()
+                    if (outcome.second != null) {
+                        Toast.makeText(context, outcome.second, Toast.LENGTH_LONG).show()
+                    } else if (values.isNotEmpty()) {
+                        onResult(values.joinToString("\\n\\n"))
+                    } else {
+                        Toast.makeText(context, if (fa) "کد QR در سند پیدا نشد." else "No QR code was found in this document.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, "qr-document-decoder").apply { isDaemon = true }.start()
+        }
+    }
 
     val scanSelectedImage: (Uri, File?) -> Unit = { selectedUri, temporaryFile ->
         checkingImage = true
@@ -284,6 +312,35 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
         }
     }
 
+
+    val documentButton: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = { documentPicker.launch(arrayOf(
+                "application/pdf",
+                "image/svg+xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.oasis.opendocument.text",
+                "application/vnd.oasis.opendocument.presentation",
+                "application/vnd.oasis.opendocument.spreadsheet"
+            )) },
+            enabled = !checkingDocument && !checkingImage,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Icon(Icons.Filled.Description, null)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (checkingDocument) if (fa) "در حال بررسی سند..." else "Scanning document..."
+                else if (fa) "اسکن PDF، SVG و اسناد آفیس" else "Scan PDF, SVG or Office document",
+                maxLines = 2, softWrap = true,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+
     val resultCard: @Composable () -> Unit = {
         if (result.isNotBlank()) {
             Card(
@@ -339,6 +396,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                 title()
                 camera(Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 340.dp))
                 galleryButton()
+                documentButton()
             }
             Column(modifier = Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 resultCard()
@@ -359,6 +417,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             title()
             camera(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 390.dp))
             galleryButton()
+            documentButton()
             resultCard()
             Spacer(Modifier.height(8.dp))
         }
