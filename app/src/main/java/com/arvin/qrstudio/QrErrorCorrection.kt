@@ -1,12 +1,14 @@
 package com.arvin.qrstudio
 
-/** ZXing-C++ maps QR ECC to even levels 2/4/6/8 for L/M/Q/H. */
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+
+/** ZXing QR error-correction levels used by the Kotlin QR encoder. */
 object QrErrorCorrection {
-    fun zxingLevel(level: String): Int = when (level.uppercase()) {
-        "L" -> 2
-        "M" -> 4
-        "Q" -> 6
-        "H" -> 8
-        else -> 4
+    fun zxingLevel(level: String): ErrorCorrectionLevel = when (level.uppercase()) {
+        "L" -> ErrorCorrectionLevel.L
+        "M" -> ErrorCorrectionLevel.M
+        "Q" -> ErrorCorrectionLevel.Q
+        "H" -> ErrorCorrectionLevel.H
+        else -> ErrorCorrectionLevel.M
     }
 }

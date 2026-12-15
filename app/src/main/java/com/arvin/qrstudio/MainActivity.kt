@@ -79,10 +79,31 @@ private val Kinds = listOf("Text", "URL", "Wi-Fi", "Email", "Phone", "SMS", "Con
 
 data class HistoryEntry(val kind: String, val payload: String, val createdAt: Long)
 
-object NativeQr {
-    init { System.loadLibrary("qrengine") }
-    external fun encode(payload: String, size: Int): ByteArray
-    external fun encodeModules(payload: String, errorCorrection: Int): ByteArray
+object KotlinQr {
+    /** Pure JVM QR generation through ZXing. No JNI, CMake, NDK or native engine. */
+    fun encodeModules(payload: String, errorCorrection: com.google.zxing.qrcode.decoder.ErrorCorrectionLevel): ByteArray {
+        require(payload.isNotEmpty()) { "QR content cannot be empty." }
+        val hints = java.util.EnumMap<com.google.zxing.EncodeHintType, Any>(com.google.zxing.EncodeHintType::class.java).apply {
+            put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8")
+            put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, errorCorrection)
+            put(com.google.zxing.EncodeHintType.MARGIN, 4)
+        }
+        val encoded = com.google.zxing.qrcode.QRCodeWriter().encode(
+            payload, com.google.zxing.BarcodeFormat.QR_CODE, 1, 1, hints
+        )
+        val width = encoded.width
+        val height = encoded.height
+        require(width == height && width in 29..185) { "Generated QR matrix dimensions are invalid." }
+        return ByteArray(8 + width * height).also { bytes ->
+            for (i in 0..3) {
+                bytes[i] = (width ushr (i * 8)).toByte()
+                bytes[4 + i] = (height ushr (i * 8)).toByte()
+            }
+            for (y in 0 until height) for (x in 0 until width) {
+                bytes[8 + y * width + x] = if (encoded.get(x, y)) 1 else 0
+            }
+        }
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -306,8 +327,14 @@ private fun QRStudioApp() {
                     Modifier.fillMaxWidth().padding(top = if (compactHeight) 6.dp else 18.dp, bottom = if (compactHeight) 8.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val desktopAppIcon = remember {
+                        val svg = com.caverock.androidsvg.SVG.getFromAsset(context.assets, "qr_studio_app_icon.svg")
+                        Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also { iconBitmap ->
+                            svg.renderToCanvas(android.graphics.Canvas(iconBitmap), android.graphics.RectF(0f, 0f, 512f, 512f))
+                        }
+                    }
                     Image(
-                        painter = painterResource(id = R.drawable.qr_studio_icon),
+                        bitmap = desktopAppIcon.asImageBitmap(),
                         contentDescription = "QR Studio",
                         modifier = Modifier.size(if (compactHeight) 36.dp else 48.dp).clip(RoundedCornerShape(12.dp))
                     )
@@ -395,7 +422,7 @@ private fun QRStudioApp() {
                                             "SVG" -> {
                                                 val source = payloadPages.getOrNull(pageIndex) ?: payload
                                                 val matrix = withContext(Dispatchers.Default) {
-                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(payloadErrorCorrection)))
+                                                    QrMatrixRenderer.decode(KotlinQr.encodeModules(source, QrErrorCorrection.zxingLevel(payloadErrorCorrection)))
                                                 }
                                                 val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                                 val logoSvg = if (logoKey.isNotBlank()) withContext(Dispatchers.IO) { centerLogoSvgSource(context, logoKey, foreground.toInt()) } else null
@@ -992,7 +1019,7 @@ private fun makeBitmap(data: String, foreground: Long, background: Long, styleNa
     val capacity = when (errorCorrection) { "L" -> 2953; "M" -> 2331; "Q" -> 1663; "H" -> 1273; else -> 2331 }
     require(data.toByteArray(Charsets.UTF_8).size <= capacity) { "This content exceeds the selected QR error-correction capacity. Split it into pages or choose a lower correction level." }
     require(size in 128..8192) { "Output resolution must be between 128 and 8192 pixels." }
-    val matrix = QrMatrixRenderer.decode(NativeQr.encodeModules(data, QrErrorCorrection.zxingLevel(errorCorrection)))
+    val matrix = QrMatrixRenderer.decode(KotlinQr.encodeModules(data, QrErrorCorrection.zxingLevel(errorCorrection)))
     val style = try { QrModuleStyle.valueOf(styleName) } catch (_: Exception) { QrModuleStyle.SQUARE }
     return QrMatrixRenderer.render(matrix, size, foreground.toInt(), background.toInt(), style, gradientEnd?.toInt(), logo, logoScale)
 }

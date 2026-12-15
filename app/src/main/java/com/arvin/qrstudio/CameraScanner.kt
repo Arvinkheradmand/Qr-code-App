@@ -56,8 +56,6 @@ import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
 import java.io.File
-import java.io.FileInputStream
-import java.io.InputStream
 import java.util.EnumMap
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -108,39 +106,46 @@ internal fun decodeQrBitmap(sourceBitmap: Bitmap): List<String> {
 }
 
 /** Reads provider content safely, bounds memory use, and retries at multiple decode sizes. */
-private fun openImageInputStream(context: Context, uri: Uri): InputStream? {
-    return when (uri.scheme?.lowercase()) {
-        "file" -> uri.path?.let { path ->
-            val file = File(path)
-            if (file.isFile && file.canRead()) FileInputStream(file) else null
-        }
-        else -> context.contentResolver.openInputStream(uri)
-    }
-}
+private const val MAX_GALLERY_IMAGE_BYTES = 100 * 1024 * 1024
 
 internal fun scanQrImage(context: Context, uri: Uri): List<String> {
+    // Read provider content once. Some cloud/gallery providers expose one-shot streams.
+    val encoded = context.contentResolver.openInputStream(uri)?.use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_GALLERY_IMAGE_BYTES) { "Images larger than 100 MB are not supported." }
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    } ?: (if (uri.scheme == "file") {
+        uri.path?.let { path -> File(path).takeIf { it.isFile && it.canRead() }?.readBytes() }
+    } else null) ?: throw IllegalArgumentException("Android could not read this image from the selected gallery provider.")
+    require(encoded.isNotEmpty()) { "The selected image file is empty." }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    openImageInputStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: throw IllegalArgumentException("Selected image could not be opened. Please choose it again.")
-    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a supported image." }
+    BitmapFactory.decodeByteArray(encoded, 0, encoded.size, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a supported image." }
     val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
     var sample = 1
     while (maxDimension / sample > 3000) sample *= 2
-    var last: List<String> = emptyList()
     repeat(5) {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = openImageInputStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw IllegalArgumentException("Selected image could not be decoded. Please try another image.")
+        val bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options)
+            ?: throw IllegalArgumentException("The selected image could not be decoded. Try saving it locally as PNG or JPEG.")
         try {
-            last = decodeQrBitmap(bitmap)
-            if (last.isNotEmpty()) return last
+            val found = decodeQrBitmap(bitmap)
+            if (found.isNotEmpty()) return found
         } finally { bitmap.recycle() }
         sample = (sample * 2).coerceAtMost(1 shl 20)
     }
-    return last
+    return emptyList()
 }
 
 @Composable
@@ -155,6 +160,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
     var choices by remember { mutableStateOf(emptyList<String>()) }
     var chooseResult by remember { mutableStateOf(false) }
     var pendingCropFile by remember { mutableStateOf<File?>(null) }
+    var pendingSourceFile by remember { mutableStateOf<File?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
 
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -210,6 +216,8 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
             val croppedUri = activityResult.data?.let { UCrop.getOutput(it) }
             val temporaryFile = pendingCropFile
             pendingCropFile = null
+            pendingSourceFile?.delete()
+            pendingSourceFile = null
             if (croppedUri != null) {
                 val outputFile = temporaryFile ?: croppedUri.path?.let(::File)
                 if (outputFile == null || !outputFile.isFile || outputFile.length() <= 0L) {
@@ -227,6 +235,8 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
         } else if (activityResult.resultCode == UCrop.RESULT_ERROR) {
             pendingCropFile?.delete()
             pendingCropFile = null
+            pendingSourceFile?.delete()
+            pendingSourceFile = null
             val cropError = activityResult.data?.let { UCrop.getError(it) }
             Toast.makeText(context, cropError?.localizedMessage ?: if (fa) "برش تصویر ناموفق بود." else "Image cropping failed.", Toast.LENGTH_LONG).show()
         }
@@ -234,11 +244,32 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) { }
+            val sourceCopy = File(context.cacheDir, "qr_source_${UUID.randomUUID()}.jpg")
             val output = File(context.cacheDir, "qr_crop_${UUID.randomUUID()}.jpg")
+            try {
+                // Import provider/cloud content into private storage before opening uCrop.
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    sourceCopy.outputStream().use { target ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 100L * 1024L * 1024L) { "Images larger than 100 MB are not supported." }
+                            target.write(buffer, 0, count)
+                        }
+                    }
+                } ?: throw IllegalArgumentException("Could not read the selected image from the gallery.")
+                require(sourceCopy.length() > 0L) { "The selected image is empty." }
+            } catch (e: Exception) {
+                sourceCopy.delete()
+                Toast.makeText(context, e.localizedMessage ?: "Could not import selected image.", Toast.LENGTH_LONG).show()
+                return@rememberLauncherForActivityResult
+            }
             pendingCropFile?.delete()
+            pendingSourceFile?.delete()
+            pendingSourceFile = sourceCopy
             pendingCropFile = output
             val destination = Uri.fromFile(output)
             val options = UCrop.Options().apply {
@@ -255,12 +286,13 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                 setRootViewBackgroundColor(android.graphics.Color.BLACK)
             }
             try {
-                val intent = UCrop.of(uri, destination).withOptions(options).getIntent(context)
+                val intent = UCrop.of(Uri.fromFile(sourceCopy), destination).withOptions(options).getIntent(context)
                     .setClass(context, QrCropActivity::class.java)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 cropper.launch(intent)
             } catch (e: Exception) {
                 output.delete()
+                sourceCopy.delete()
+                pendingSourceFile = null
                 pendingCropFile = null
                 Toast.makeText(context, e.localizedMessage ?: if (fa) "باز کردن ابزار برش ممکن نشد." else "Could not open image cropper.", Toast.LENGTH_LONG).show()
             }

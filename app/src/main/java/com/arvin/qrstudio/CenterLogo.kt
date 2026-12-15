@@ -9,12 +9,8 @@ import android.net.Uri
 import com.caverock.androidsvg.SVG
 import java.io.File
 import java.io.InputStream
-import java.util.Locale
 
 private const val MAX_SVG_BYTES = 1_000_000
-private val svgColorPattern = Regex("""(\bfill\s*=\s*)["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-private val svgStopPattern = Regex("""(stop-color\s*=\s*)["']#[0-9a-fA-F]{3,8}["']""", RegexOption.IGNORE_CASE)
-private val svgStrokePattern = Regex("""(\bstroke\s*=\s*)["'](?!none|white|#fff(?:fff)?["'])[^"']+["']""", RegexOption.IGNORE_CASE)
 
 internal fun requireSvgFileName(displayName: String?, mimeType: String? = null) {
     val namedSvg = !displayName.isNullOrBlank() && displayName.substringAfterLast('/').endsWith(".svg", ignoreCase = true)
@@ -105,13 +101,7 @@ internal fun centerLogoSvgSource(context: Context, key: String, foreground: Int)
         else -> throw IllegalArgumentException("Unknown SVG logo preset.")
     }
     validateSvgDocument(source)
-    val color = String.format(Locale.US, "#%06X", foreground and 0xFFFFFF)
+    // Preserve original brand fills, gradients and strokes. Regex recoloring broke
+    // gradient-based marks and caused some preset SVGs to render incorrectly.
     return source
-        .replace(svgColorPattern) { match ->
-            val value = match.groupValues[2].trim().lowercase(Locale.ROOT)
-            if (value in listOf("#fff", "#ffffff", "#ffffffff", "white", "none", "transparent") || value.startsWith("url(")) match.value
-            else match.groupValues[1] + "\"" + color + "\""
-        }
-        .replace(svgStopPattern) { it.groupValues[1] + "\"" + color + "\"" }
-        .replace(svgStrokePattern) { it.groupValues[1] + "\"" + color + "\"" }
 }
