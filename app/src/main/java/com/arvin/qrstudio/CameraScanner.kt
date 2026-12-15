@@ -144,7 +144,7 @@ internal fun scanQrImage(context: Context, uri: Uri): List<String> {
 }
 
 @Composable
-fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: () -> Unit, onOpen: () -> Unit) {
+fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: () -> Unit, onOpen: () -> Unit, onUse: () -> Unit) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
@@ -384,6 +384,9 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                                 Text(if (fa) "باز کردن" else "Open", maxLines = 2, softWrap = true)
                             }
                         }
+                    Button(onClick = onUse, modifier = Modifier.fillMaxWidth(), enabled = result.isNotBlank()) {
+                        Text(if (fa) "استفاده در سازنده QR" else "Use in QR generator")
+                    }
                     }
                 }
             }

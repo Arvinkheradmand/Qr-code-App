@@ -433,12 +433,32 @@ private fun QRStudioApp() {
                                     Toast.makeText(context, label("Sharing failed", "اشتراک‌گذاری ناموفق بود"), Toast.LENGTH_SHORT).show()
                                 }
                             }
+                        },
+                        onCopyImage = {
+                            bitmap?.let { image ->
+                                try {
+                                    copyBitmapToClipboard(context, image)
+                                    Toast.makeText(context, label("QR image copied", "تصویر QR کپی شد"), Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, e.localizedMessage ?: label("Copy failed", "کپی تصویر ناموفق بود"), Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     )
                     "Scan" -> ScanScreen(isFa, scanResult,
                         onResult = { scanResult = it },
                         onCopy = { copyText(context, scanResult); Toast.makeText(context, label("Copied", "کپی شد"), Toast.LENGTH_SHORT).show() },
-                        onOpen = { openResult(context, scanResult) }
+                        onOpen = { openResult(context, scanResult) },
+                        onUse = {
+                            kind = "Text"
+                            input = scanResult
+                            second = ""; third = ""; fourth = ""; fifth = ""
+                            payload = scanResult
+                            payloadPages = emptyList()
+                            bitmap = null; qrBitmaps = emptyList(); pageIndex = 0
+                            error = ""
+                            page = "Create"
+                        }
                     )
                     "History" -> HistoryScreen(isFa, history,
                         onSelect = { entry ->
@@ -555,7 +575,7 @@ private fun CreateScreen(
     jpegQuality: Int, onJpegQuality: (Int) -> Unit,
     bitmap: Bitmap?, pageIndex: Int, pageCount: Int, onPage: (Int) -> Unit,
     busy: Boolean, error: String, onGenerate: () -> Unit,
-    onSave: () -> Unit, onShare: () -> Unit
+    onSave: () -> Unit, onShare: () -> Unit, onCopyImage: () -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     val availableWidth = maxWidth
@@ -780,6 +800,10 @@ private fun CreateScreen(
                         Button(onClick = onShare, enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
                             Icon(Icons.Filled.Share, null); Spacer(Modifier.width(5.dp)); Text(if (fa) "اشتراک" else "Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                    OutlinedButton(onClick = onCopyImage, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp))
+                        Text(if (fa) "کپی تصویر QR" else "Copy QR image")
                     }
                 } else {
                     Icon(Icons.Filled.QrCode2, null, tint = Color(0xFFB8B4D1), modifier = Modifier.size(100.dp))
@@ -1035,6 +1059,15 @@ private fun saveToGallery(context: android.content.Context, bitmap: Bitmap) {
     }
 }
 
+private fun copyBitmapToClipboard(context: android.content.Context, bitmap: Bitmap) {
+    val file = java.io.File(context.cacheDir, "qr_clipboard.png")
+    file.outputStream().use { output ->
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "Could not encode QR image." }
+    }
+    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    clipboard.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, "QR Studio image", uri))
+}
 private fun sharePdf(context: android.content.Context, bytes: ByteArray) {
     val file = java.io.File(context.cacheDir, "qr_studio_batch.pdf")
     file.writeBytes(bytes)
