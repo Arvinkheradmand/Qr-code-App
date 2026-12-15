@@ -30,4 +30,11 @@ class QrMatrixTest {
         assertTrue(QrMatrixRenderer.isFinderPatternZone(7, 21, 29, 29))
         assertFalse(QrMatrixRenderer.isFinderPatternZone(15, 15, 29, 29))
     }
+    @Test fun allDesktopModuleStylesAreAvailable() {
+        assertEquals(10, QrModuleStyle.values().size)
+        assertTrue(QrModuleStyle.values().contains(QrModuleStyle.DIAMOND))
+        assertTrue(QrModuleStyle.values().contains(QrModuleStyle.SOFT_DOT))
+        assertTrue(QrModuleStyle.values().contains(QrModuleStyle.VERTICAL_PILL))
+        assertTrue(QrModuleStyle.values().contains(QrModuleStyle.CUT_CORNER))
+    }
 }

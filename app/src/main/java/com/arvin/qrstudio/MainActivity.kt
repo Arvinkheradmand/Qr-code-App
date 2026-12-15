@@ -335,9 +335,12 @@ private fun QRStudioApp() {
                         foregroundHex = foregroundHex, onForegroundHex = { foregroundHex = it; parseHexColor(it)?.let { color -> foreground = color.toLong() } },
                         backgroundHex = backgroundHex, onBackgroundHex = { backgroundHex = it; parseHexColor(it)?.let { color -> background = color.toLong() } },
                         gradientHex = gradientHex, onGradientHex = { gradientHex = it }, gradientEnabled = gradientEnabled, onGradientEnabled = { gradientEnabled = it },
-                        exportFormat, { exportFormat = it }, exportResolution, { exportResolution = it },
-                        jpegQuality, { jpegQuality = it },
-                        bitmap, pageIndex, qrBitmaps.size, { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) }, busy, error,
+                        exportFormat = exportFormat, onExportFormat = { exportFormat = it },
+                        exportResolution = exportResolution, onExportResolution = { exportResolution = it },
+                        jpegQuality = jpegQuality, onJpegQuality = { jpegQuality = it },
+                        bitmap = bitmap, pageIndex = pageIndex, pageCount = qrBitmaps.size,
+                        onPage = { index -> pageIndex = index; bitmap = qrBitmaps.getOrNull(index) },
+                        busy = busy, error = error,
                         onGenerate = {
                             val data = makePayload(kind, input, second, third, fourth, fifth)
                             if (data.isBlank()) {
@@ -699,8 +702,8 @@ private fun CreateScreen(
         }
         Text(if (fa) "سبک نقاط QR" else "QR module style", color = inkColor(), fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            items(listOf("SQUARE", "GAPPED", "CIRCLE", "ROUNDED", "VERTICAL_BARS", "HORIZONTAL_BARS")) { style ->
-                val title = when (style) { "SQUARE" -> if (fa) "مربع" else "Square"; "GAPPED" -> if (fa) "فاصله‌دار" else "Gapped"; "CIRCLE" -> if (fa) "دایره" else "Circle"; "ROUNDED" -> if (fa) "گرد" else "Rounded"; "VERTICAL_BARS" -> if (fa) "خط عمودی" else "Vertical"; else -> if (fa) "خط افقی" else "Horizontal" }
+            items(listOf("SQUARE", "GAPPED", "CIRCLE", "ROUNDED", "VERTICAL_BARS", "HORIZONTAL_BARS", "DIAMOND", "SOFT_DOT", "VERTICAL_PILL", "CUT_CORNER")) { style ->
+                val title = when (style) { "SQUARE" -> if (fa) "مربع" else "Square"; "GAPPED" -> if (fa) "فاصله‌دار" else "Gapped"; "CIRCLE" -> if (fa) "دایره" else "Circle"; "ROUNDED" -> if (fa) "گرد" else "Rounded"; "VERTICAL_BARS" -> if (fa) "خط عمودی" else "Vertical"; "HORIZONTAL_BARS" -> if (fa) "خط افقی" else "Horizontal"; "DIAMOND" -> if (fa) "لوزی" else "Diamond"; "SOFT_DOT" -> if (fa) "نقطه نرم" else "Soft Dot"; "VERTICAL_PILL" -> if (fa) "کپسول عمودی" else "Vertical Pill"; else -> if (fa) "گوشه‌بریده" else "Cut Corner" }
                 FilterChip(selected = qrStyle == style, onClick = { onQrStyle(style) }, label = { Text(title) })
             }
         }

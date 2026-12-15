@@ -33,6 +33,10 @@ object QrDocumentExporter {
                 QrModuleStyle.ROUNDED -> out.append("<rect x=\"${x+.06}\" y=\"${y+.06}\" width=\".88\" height=\".88\" rx=\".24\"/>")
                 QrModuleStyle.VERTICAL_BARS -> out.append("<rect x=\"${x+.2}\" y=\"$y\" width=\".6\" height=\"1\"/>")
                 QrModuleStyle.HORIZONTAL_BARS -> out.append("<rect x=\"$x\" y=\"${y+.2}\" width=\"1\" height=\".6\"/>")
+                QrModuleStyle.DIAMOND -> out.append("<path d=\"M${x+.5} $y l.5 .5 -.5 .5 -.5 -.5z\"/>")
+                QrModuleStyle.SOFT_DOT -> out.append("<circle cx=\"${x+.5}\" cy=\"${y+.5}\" r=\".38\"/>")
+                QrModuleStyle.VERTICAL_PILL -> out.append("<rect x=\"${x+.2}\" y=\"$y\" width=\".6\" height=\"1\" rx=\".3\"/>")
+                QrModuleStyle.CUT_CORNER -> out.append("<path d=\"M${x+.16} $y h.68 l.16 .16 v.68 l-.16 .16 h-.68 l-.16 -.16 v-.68z\"/>")
             }
         }
         out.append("</g>")

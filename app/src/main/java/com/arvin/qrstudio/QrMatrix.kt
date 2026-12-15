@@ -7,7 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 
-enum class QrModuleStyle { SQUARE, GAPPED, CIRCLE, ROUNDED, VERTICAL_BARS, HORIZONTAL_BARS }
+enum class QrModuleStyle { SQUARE, GAPPED, CIRCLE, ROUNDED, VERTICAL_BARS, HORIZONTAL_BARS, DIAMOND, SOFT_DOT, VERTICAL_PILL, CUT_CORNER }
 
 data class QrMatrix(val width: Int, val height: Int, val modules: ByteArray) {
     init { require(width > 0 && height > 0 && modules.size == width * height) }
@@ -76,6 +76,31 @@ object QrMatrixRenderer {
                 }
                 QrModuleStyle.VERTICAL_BARS -> canvas.drawRect(left + cellW * .2f, top, left + cellW * .8f, top + cellH, paint)
                 QrModuleStyle.HORIZONTAL_BARS -> canvas.drawRect(left, top + cellH * .2f, left + cellW, top + cellH * .8f, paint)
+                QrModuleStyle.DIAMOND -> {
+                    val path = android.graphics.Path().apply {
+                        moveTo(left + cellW / 2f, top); lineTo(left + cellW, top + cellH / 2f)
+                        lineTo(left + cellW / 2f, top + cellH); lineTo(left, top + cellH / 2f); close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                QrModuleStyle.SOFT_DOT -> {
+                    val insetX = cellW * .12f; val insetY = cellH * .12f
+                    canvas.drawOval(left + insetX, top + insetY, left + cellW - insetX, top + cellH - insetY, paint)
+                }
+                QrModuleStyle.VERTICAL_PILL -> {
+                    rect.set(left + cellW * .2f, top, left + cellW * .8f, top + cellH)
+                    canvas.drawRoundRect(rect, cellW * .3f, cellW * .3f, paint)
+                }
+                QrModuleStyle.CUT_CORNER -> {
+                    val cutX = cellW * .16f; val cutY = cellH * .16f
+                    val path = android.graphics.Path().apply {
+                        moveTo(left + cutX, top); lineTo(left + cellW - cutX, top)
+                        lineTo(left + cellW, top + cutY); lineTo(left + cellW, top + cellH - cutY)
+                        lineTo(left + cellW - cutX, top + cellH); lineTo(left + cutX, top + cellH)
+                        lineTo(left, top + cellH - cutY); lineTo(left, top + cutY); close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
             }
         }
         if (logo != null) {
