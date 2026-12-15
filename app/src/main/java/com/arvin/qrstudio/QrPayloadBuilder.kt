@@ -1,6 +1,6 @@
 package com.arvin.qrstudio
 
-import android.net.Uri
+import java.net.URLEncoder
 
 data class QrTextPlan(val pages: List<String>, val errorCorrection: String)
 
@@ -12,6 +12,8 @@ object QrPayloadBuilder {
         .replace(",", "\\,")
         .replace(":", "\\:")
         .replace("\\\"", "\\\\\"")
+
+    private fun encodeQuery(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20").replace("%7E", "~").replace("*", "%2A")
 
     private fun escapeVCard(value: String): String = value
         .replace("\\", "\\\\")
@@ -48,8 +50,8 @@ object QrPayloadBuilder {
                 "WIFI:T:$security;S:${escapeWifi(first)};$password;"
             }
             "Email" -> if (first.isBlank()) "" else "mailto:$first" + buildList {
-                if (b.isNotBlank()) add("subject=${Uri.encode(b)}")
-                if (c.isNotBlank()) add("body=${Uri.encode(c)}")
+                if (b.isNotBlank()) add("subject=${encodeQuery(b)}")
+                if (c.isNotBlank()) add("body=${encodeQuery(c)}")
             }.takeIf { it.isNotEmpty() }?.joinToString("&", prefix = "?").orEmpty()
             "Phone" -> {
                 val phone = first.filter { it.isDigit() || it in "+*#" }

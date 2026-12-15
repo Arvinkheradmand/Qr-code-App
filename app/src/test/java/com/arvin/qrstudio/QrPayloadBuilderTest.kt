@@ -24,6 +24,7 @@ class QrPayloadBuilderTest {
     @Test fun emailOmitsEmptyOptionalParameters() {
         assertEquals("mailto:a@example.com?body=hello", QrPayloadBuilder.build("Email", "a@example.com", "", "hello"))
         assertEquals("mailto:a@example.com?subject=Hi", QrPayloadBuilder.build("Email", "a@example.com", "Hi", ""))
+        assertEquals("mailto:a@example.com?subject=Hello%20world", QrPayloadBuilder.build("Email", "a@example.com", "Hello world", ""))
     }
 
     @Test fun urlPreservesExplicitSchemesAndPhoneRemovesFormatting() {
