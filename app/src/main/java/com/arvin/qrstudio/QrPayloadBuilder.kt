@@ -48,8 +48,8 @@ object QrPayloadBuilder {
                 "WIFI:T:$security;S:${escapeWifi(first)};$password;"
             }
             "Email" -> if (first.isBlank()) "" else "mailto:$first" + buildList {
-                if (b.isNotBlank()) add("subject=\${Uri.encode(b)}")
-                if (c.isNotBlank()) add("body=\${Uri.encode(c)}")
+                if (b.isNotBlank()) add("subject=${Uri.encode(b)}")
+                if (c.isNotBlank()) add("body=${Uri.encode(c)}")
             }.takeIf { it.isNotEmpty() }?.joinToString("&", prefix = "?").orEmpty()
             "Phone" -> {
                 val phone = first.filter { it.isDigit() || it in "+*#" }

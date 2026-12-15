@@ -29,7 +29,19 @@ internal fun scanQrDocument(context: Context, uri: Uri): List<String> {
         uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         ?: uri.lastPathSegment ?: "document"
-    val extension = supportedQrDocumentExtension(displayName)
+    val mimeType = context.contentResolver.getType(uri)?.lowercase()
+    val mimeExtension = when (mimeType) {
+        "application/pdf" -> "pdf"
+        "image/svg+xml" -> "svg"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+        "application/vnd.oasis.opendocument.text" -> "odt"
+        "application/vnd.oasis.opendocument.presentation" -> "odp"
+        "application/vnd.oasis.opendocument.spreadsheet" -> "ods"
+        else -> null
+    }
+    val extension = supportedQrDocumentExtension(displayName) ?: mimeExtension
         ?: throw IllegalArgumentException("Supported documents: PDF, SVG, DOCX, PPTX, XLSX, ODT, ODP and ODS.")
     val file = File(context.cacheDir, "qr_scan_${System.nanoTime()}.$extension")
     try {

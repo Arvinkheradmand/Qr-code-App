@@ -172,7 +172,7 @@ fun ScanScreen(fa: Boolean, result: String, onResult: (String) -> Unit, onCopy: 
                     if (outcome.second != null) {
                         Toast.makeText(context, outcome.second, Toast.LENGTH_LONG).show()
                     } else if (values.isNotEmpty()) {
-                        onResult(values.joinToString("\\n\\n"))
+                        onResult(values.joinToString("\n\n"))
                     } else {
                         Toast.makeText(context, if (fa) "کد QR در سند پیدا نشد." else "No QR code was found in this document.", Toast.LENGTH_LONG).show()
                     }
