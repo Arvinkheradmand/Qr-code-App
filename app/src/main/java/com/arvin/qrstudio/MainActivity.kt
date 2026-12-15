@@ -367,7 +367,7 @@ private fun QRStudioApp() {
                                             "SVG" -> {
                                                 val source = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoKey.isNotBlank()) "H" else errorCorrection).getOrNull(pageIndex) ?: payload else payload
                                                 val matrix = withContext(Dispatchers.Default) {
-                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(if (logoBitmap != null) "H" else errorCorrection)))
+                                                    QrMatrixRenderer.decode(NativeQr.encodeModules(source, QrErrorCorrection.zxingLevel(if (logoKey.isNotBlank()) "H" else errorCorrection)))
                                                 }
                                                 val style = try { QrModuleStyle.valueOf(qrStyle) } catch (_: Exception) { QrModuleStyle.SQUARE }
                                                 val svg = QrDocumentExporter.svg(matrix, foreground.toInt(), background.toInt(), style, if (gradientEnabled) parseHexColor(gradientHex) else null, logoBitmap, logoScale)
@@ -378,11 +378,11 @@ private fun QRStudioApp() {
                                                 withContext(Dispatchers.IO) { saveQrDocument(context, pdf, "pdf", "application/pdf") }
                                             }
                                             else -> {
-                                                val pages = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoBitmap != null) "H" else errorCorrection) else listOf(payload)
+                                                val pages = if (qrBitmaps.size > 1) splitTextPayload(payload, if (logoKey.isNotBlank()) "H" else errorCorrection) else listOf(payload)
                                                 val settings = QrExportSettings(exportResolution, exportResolution, if (exportFormat == "JPG") QrImageFormat.JPEG else QrImageFormat.PNG, jpegQuality)
                                                 withContext(Dispatchers.IO) {
                                                     val images = pages.asSequence().map { pageData ->
-                                                        makeBitmap(pageData, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, exportResolution, logoBitmap, logoScale)
+                                                        makeBitmap(pageData, foreground, background, qrStyle, if (logoKey.isNotBlank()) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, exportResolution, logoBitmap, logoScale)
                                                     }
                                                     saveExportToGallery(context, images, settings, pages.size)
                                                 }
@@ -417,8 +417,8 @@ private fun QRStudioApp() {
                             busy = true; error = ""
                             scope.launch {
                                 try {
-                                    val pages = splitTextPayload(entry.payload, if (logoBitmap != null) "H" else errorCorrection)
-                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, if (logoBitmap != null) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
+                                    val pages = splitTextPayload(entry.payload, if (logoKey.isNotBlank()) "H" else errorCorrection)
+                                    val images = withContext(Dispatchers.Default) { pages.map { makeBitmap(it, foreground, background, qrStyle, if (logoKey.isNotBlank()) "H" else errorCorrection, if (gradientEnabled) parseHexColor(gradientHex)?.toLong() else null, logo = logoBitmap, logoScale = logoScale) } }
                                     qrBitmaps = images; pageIndex = 0; bitmap = images.firstOrNull()
                                 } catch (e: Exception) {
                                     error = e.message ?: label("Could not restore this QR code.", "بازیابی کد ناموفق بود.")
