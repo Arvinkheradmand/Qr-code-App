@@ -88,7 +88,7 @@ internal fun renderCenterLogo(context: Context, key: String, foreground: Int): B
     return bitmap
 }
 internal fun centerLogoSvgSource(context: Context, key: String, foreground: Int): String {
-    val source = when (key.lowercase(Locale.ROOT)) {
+    val source = when (key.lowercase()) {
         "eitaa" -> context.assets.open("qr_logos/eitaa.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
         "instagram" -> context.assets.open("qr_logos/instagram.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
         "whatsapp" -> context.assets.open("qr_logos/whatsapp.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
