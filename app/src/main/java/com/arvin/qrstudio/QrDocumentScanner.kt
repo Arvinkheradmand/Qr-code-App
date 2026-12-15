@@ -104,7 +104,7 @@ private fun scanSvgDocument(file: File): List<String> {
     val source = file.readText(Charsets.UTF_8)
     validateSvgDocument(source)
     val svg = SVG.getFromString(source)
-    val viewBox = svg.documentViewBox
+    val viewBox = svg.documentViewBox ?: RectF(0f, 0f, 1f, 1f)
     val aspect = if (viewBox.width() > 0f && viewBox.height() > 0f) viewBox.width() / viewBox.height() else 1f
     val width = if (aspect >= 1f) 1800 else (1800 * aspect).toInt().coerceAtLeast(1)
     val height = if (aspect >= 1f) (1800 / aspect).toInt().coerceAtLeast(1) else 1800

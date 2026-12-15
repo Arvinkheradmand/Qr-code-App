@@ -108,14 +108,14 @@ private fun QRStudioApp() {
     var third by rememberSaveable { mutableStateOf("") }
     var fourth by rememberSaveable { mutableStateOf("") }
     var fifth by rememberSaveable { mutableStateOf("") }
-    var foreground by rememberSaveable { mutableLongStateOf(Presets[0].second.first) }
-    var background by rememberSaveable { mutableLongStateOf(Presets[0].second.second) }
-    var errorCorrection by rememberSaveable { mutableStateOf("M") }
-    var qrStyle by rememberSaveable { mutableStateOf("SQUARE") }
-    var foregroundHex by rememberSaveable { mutableStateOf("17152B") }
-    var backgroundHex by rememberSaveable { mutableStateOf("FFFFFF") }
-    var gradientHex by rememberSaveable { mutableStateOf("7158E8") }
-    var gradientEnabled by rememberSaveable { mutableStateOf(false) }
+    var foreground by rememberSaveable { mutableLongStateOf(prefs.getLong("foreground", Presets[0].second.first)) }
+    var background by rememberSaveable { mutableLongStateOf(prefs.getLong("background", Presets[0].second.second)) }
+    var errorCorrection by rememberSaveable { mutableStateOf(prefs.getString("error_correction", "M") ?: "M") }
+    var qrStyle by rememberSaveable { mutableStateOf(prefs.getString("qr_style", "SQUARE") ?: "SQUARE") }
+    var foregroundHex by rememberSaveable { mutableStateOf(prefs.getString("foreground_hex", "17152B") ?: "17152B") }
+    var backgroundHex by rememberSaveable { mutableStateOf(prefs.getString("background_hex", "FFFFFF") ?: "FFFFFF") }
+    var gradientHex by rememberSaveable { mutableStateOf(prefs.getString("gradient_hex", "7158E8") ?: "7158E8") }
+    var gradientEnabled by rememberSaveable { mutableStateOf(prefs.getBoolean("gradient_enabled", false)) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var qrBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var pageIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -123,9 +123,9 @@ private fun QRStudioApp() {
     var payloadPages by remember { mutableStateOf(emptyList<String>()) }
     var payloadErrorCorrection by rememberSaveable { mutableStateOf("M") }
     var scanResult by rememberSaveable { mutableStateOf("") }
-    var exportFormat by rememberSaveable { mutableStateOf("PNG") }
-    var exportResolution by rememberSaveable { mutableIntStateOf(2048) }
-    var jpegQuality by rememberSaveable { mutableIntStateOf(95) }
+    var exportFormat by rememberSaveable { mutableStateOf(prefs.getString("export_format", "PNG") ?: "PNG") }
+    var exportResolution by rememberSaveable { mutableIntStateOf(prefs.getInt("export_resolution", 2048)) }
+    var jpegQuality by rememberSaveable { mutableIntStateOf(prefs.getInt("jpeg_quality", 95)) }
     var error by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadHistory(prefs)) }
@@ -133,8 +133,24 @@ private fun QRStudioApp() {
     var logoKey by rememberSaveable { mutableStateOf(prefs.getString("logo_key", "") ?: "") }
     var hasCustomSvg by remember { mutableStateOf(java.io.File(context.filesDir, "qr_center_logo.svg").isFile) }
     var logoLoading by remember { mutableStateOf(false) }
-    var logoScale by rememberSaveable { mutableFloatStateOf(0.18f) }
+    var logoScale by rememberSaveable { mutableFloatStateOf(prefs.getFloat("logo_scale", 0.18f)) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(foreground, background, errorCorrection, qrStyle, foregroundHex, backgroundHex, gradientHex, gradientEnabled, exportFormat, exportResolution, jpegQuality, logoScale) {
+        prefs.edit()
+            .putLong("foreground", foreground)
+            .putLong("background", background)
+            .putString("error_correction", errorCorrection)
+            .putString("qr_style", qrStyle)
+            .putString("foreground_hex", foregroundHex)
+            .putString("background_hex", backgroundHex)
+            .putString("gradient_hex", gradientHex)
+            .putBoolean("gradient_enabled", gradientEnabled)
+            .putString("export_format", exportFormat)
+            .putInt("export_resolution", exportResolution)
+            .putInt("jpeg_quality", jpegQuality)
+            .putFloat("logo_scale", logoScale)
+            .apply()
+    }
     var mediaServer by remember { mutableStateOf<LanFileServer?>(null) }
     var mediaLink by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -731,7 +747,7 @@ private fun CreateScreen(
             FilterChip(selected = exportFormat == "PDF", onClick = { onExportFormat("PDF") }, label = { Text("PDF") })
         }
         Text(if (fa) "وضوح: $exportResolution × $exportResolution پیکسل" else "Resolution: $exportResolution × $exportResolution px", color = mutedColor())
-        Slider(value = exportResolution.toFloat(), onValueChange = { onExportResolution(it.toInt()) }, valueRange = 512f..8192f, steps = 14)
+        Slider(value = exportResolution.toFloat(), onValueChange = { onExportResolution(it.toInt()) }, valueRange = 256f..8192f, steps = 14)
         if (exportFormat == "JPG") {
             Text(if (fa) "کیفیت JPG: $jpegQuality از ۱۰۰" else "JPEG quality: $jpegQuality / 100", color = mutedColor())
             Slider(value = jpegQuality.toFloat(), onValueChange = { onJpegQuality(it.toInt().coerceIn(1, 100)) }, valueRange = 1f..100f)
