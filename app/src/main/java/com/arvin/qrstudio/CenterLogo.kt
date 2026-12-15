@@ -16,8 +16,10 @@ private val svgColorPattern = Regex("""(\bfill\s*=\s*)["']([^"']+)["']""", Regex
 private val svgStopPattern = Regex("""(stop-color\s*=\s*)["']#[0-9a-fA-F]{3,8}["']""", RegexOption.IGNORE_CASE)
 private val svgStrokePattern = Regex("""(\bstroke\s*=\s*)["'](?!none|white|#fff(?:fff)?["'])[^"']+["']""", RegexOption.IGNORE_CASE)
 
-internal fun requireSvgFileName(displayName: String?) {
-    require(!displayName.isNullOrBlank() && displayName.substringAfterLast('/').endsWith(".svg", ignoreCase = true)) {
+internal fun requireSvgFileName(displayName: String?, mimeType: String? = null) {
+    val namedSvg = !displayName.isNullOrBlank() && displayName.substringAfterLast('/').endsWith(".svg", ignoreCase = true)
+    val mimeSvg = displayName.isNullOrBlank() && mimeType.equals("image/svg+xml", ignoreCase = true)
+    require(namedSvg || mimeSvg) {
         "Only .svg files can be used as a center logo."
     }
 }
@@ -26,7 +28,7 @@ internal fun readSvgDocument(context: Context, uri: Uri): String {
     val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0) else null
     }
-    requireSvgFileName(displayName)
+    requireSvgFileName(displayName, context.contentResolver.getType(uri))
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
         input.readBounded(MAX_SVG_BYTES)
     } ?: throw IllegalArgumentException("Could not open the selected SVG file.")
@@ -112,4 +114,30 @@ internal fun renderCenterLogo(context: Context, key: String, foreground: Int): B
     val canvas = Canvas(bitmap)
     svg.renderToCanvas(canvas, RectF(0f, 0f, 512f, 512f))
     return bitmap
+}
+
+
+internal fun centerLogoSvgSource(context: Context, key: String, foreground: Int): String {
+    val source = when (key.lowercase(Locale.ROOT)) {
+        "eitaa" -> context.assets.open("qr_logos/eitaa.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
+        "instagram" -> context.assets.open("qr_logos/instagram.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
+        "whatsapp" -> context.assets.open("qr_logos/whatsapp.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
+        "telegram" -> context.assets.open("qr_logos/telegram.svg").use { it.readBounded(MAX_SVG_BYTES).toString(Charsets.UTF_8) }
+        "custom" -> {
+            val file = File(context.filesDir, "qr_center_logo.svg")
+            require(file.isFile && file.length() in 1..MAX_SVG_BYTES.toLong()) { "Custom SVG file is missing or invalid." }
+            file.readText(Charsets.UTF_8)
+        }
+        else -> throw IllegalArgumentException("Unknown SVG logo preset.")
+    }
+    validateSvgDocument(source)
+    val color = String.format(Locale.US, "#%06X", foreground and 0xFFFFFF)
+    return source
+        .replace(svgColorPattern) { match ->
+            val value = match.groupValues[2].trim().lowercase(Locale.ROOT)
+            if (value in listOf("#fff", "#ffffff", "#ffffffff", "white", "none", "transparent") || value.startsWith("url(")) match.value
+            else match.groupValues[1] + "\"" + color + "\""
+        }
+        .replace(svgStopPattern) { it.groupValues[1] + "\"" + color + "\"" }
+        .replace(svgStrokePattern) { it.groupValues[1] + "\"" + color + "\"" }
 }
